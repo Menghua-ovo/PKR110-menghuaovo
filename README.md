@@ -35,6 +35,22 @@
 
 配套 DTBO 只做**原地属性值替换**，保持 FDT 结构、条目顺序与容器大小不变；修改后用设备端 `obk` 以自定义 AVB key 重签，并校验嵌入 vbmeta 的 DTBO hash。已验证的 A 槽镜像可正常开机，顶层 `vbmeta_a` 不包含 DTBO hash，因此风险主要在 DTBO 本身而非 vbmeta 链。
 
+#### 需要禁用 AVB 吗？
+
+**在当前 PKR110 固件和本包提供的已重签 DTBO 下，不需要全局禁用 AVB。** 整个流程没有执行 `fastboot --disable-verity` / `--disable-verification`，也没有刷空 `vbmeta`。已验证的路径是：
+
+1. **Bootloader 已解锁**（`fastboot getvar unlocked` = `yes`），允许刷入自定义签名镜像。
+2. **DTBO 已用自定义 AVB key 重签**：通过设备端 `obk avb sign` 生成 `dtbo_a_final_signed.img`，DTBO 自身的 AVB footer/hash 自洽。
+3. **顶层 `vbmeta_a` 不包含 DTBO hash**：已核对当前固件，因此不会触发 vbmeta 链对 DTBO 的校验失败。
+4. **实机已验证**：刷入后正常开机，`sys.boot_completed=1`，`dmesg` 已确认 `normal_current=5000`、`pps_ibat_over_*=6400`、`pps_full_normal_*=4560/4580` 生效。
+
+注意事项：
+
+- 仅适用于 `PKR110_17.0.0.101(CN01)` 对应固件；其他版本请先确认其顶层 `vbmeta` 是否包含 DTBO hash。
+- Bootloader 必须保持解锁；回锁会校验失败。
+- 如果某固件的 `vbmeta` 包含 DTBO 摘要，就不能只刷 DTBO，需要同步处理 `vbmeta`；**不建议把“禁用 AVB”作为常规方案**。
+- OTA 前恢复原厂 DTBO；B 槽需按相同流程用 `obk` 重签后再刷。
+
 - **必须满足**：Bootloader 已解锁；已备份原机 `dtbo_a` / `dtbo_b`；了解改分区后 OTA 可能失败、需先恢复原厂 DTBO。
 - **刷入 A 槽**（fastboot）：
   ```bash

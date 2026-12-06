@@ -15,7 +15,8 @@ case "$_model$_device" in
     *) ui_print "- 警告: 未识别到 PKR110，默认电压/电流按 Ace 5 Pro 设定，请确认机型后再使用" ;;
 esac
 ui_print "- 内置 pkr110_menghuaovo.ko 已在一加 Ace 5 Pro 6.6.118 系列内核实测可加载；启动时自动用 puc_stat 校验钩子，不可用时降级用户态控充"
-ui_print "- 55W PPS 的硬前提是已刷入本机配套 DTBO；未刷 DTBO 时模块仍可安全使用，但 PPS 仍受原厂 3000mA 上限"
+ui_print "- 55W PPS 的硬前提是已刷入本机配套 DTBO；未刷 DTBO 时 5A 请求会被原厂过流/满充判据打断，无法稳定 55W"
+ui_print "- 配套 DTBO 已用自定义 AVB key 重签，无需全局禁用 AVB；Bootloader 需保持解锁"
 ui_print "- 2.8V 关机截止由 WebUI 开关控制，默认开启，通过 oplus-votable force 生效，可随时关闭恢复原厂 3.1V"
 ui_print "- 支持 UFCS/PPS 恒压、55W PPS（需 DTBO）、2.8V 关机、智能温控、协议控制与充电曲线记录"
 

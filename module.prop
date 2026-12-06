@@ -3,4 +3,4 @@ name=PKR110-menghuaovo
 version=V1.0.0
 versionCode=10000
 author=酷安@使一颗心免于哀伤_
-description=一加 Ace 5 Pro (PKR110) 恒压充电、55W PPS、2.8V 关机与智能温控；55W 需先刷入配套 DTBO；源码来自 aapplle/op13-cvchg，原作者 aapplle
+description=一加 Ace 5 Pro (PKR110) 恒压充电、55W PPS、2.8V 关机与智能温控；55W 需先刷入配套 DTBO（已重签，无需禁用 AVB）；源码来自 aapplle/op13-cvchg，原作者 aapplle
