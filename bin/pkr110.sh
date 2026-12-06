@@ -127,10 +127,9 @@ last_chgtype=0
 ufcs_last=""
 vooc_last=""
 pps_last=""
+pps55w_last=""
 shutdown_en_last=""
 shutdown_v_last=""
-pps55w_last=""
-bypass_buck_last=""
 fv_last=""
 gauge_last=""
 ladder_mv_last=""
@@ -1369,7 +1368,6 @@ pps_last=$PPS_ENABLE
 shutdown_en_last=$SHUTDOWN_ENABLE
 shutdown_v_last=$SHUTDOWN_VOLTAGE
 pps55w_last=$PPS_55W_ENABLE
-bypass_buck_last=$BYPASS_FORCE_BUCK
 fv_last=$FV_TARGET
 gauge_last=$GAUGE_RATE
 if ! check_nodes; then
@@ -1406,7 +1404,7 @@ elif ht_hold_exists; then
     log "HIGH_TEMP_RESUME_STARTUP temp=${_init_temp:-NA} <= $ENGAGE_RESUME_TEMP ufcs=$UFCS_ENABLE vooc=$VOOC_ENABLE pps=$PPS_ENABLE"
 else
     release_and_sync_proto
-    log "PROTO_SWITCHES ufcs=$UFCS_ENABLE vooc=$VOOC_ENABLE pps=$PPS_ENABLE bypass_buck=$BYPASS_FORCE_BUCK (replug required after proto change)"
+    log "PROTO_SWITCHES ufcs=$UFCS_ENABLE vooc=$VOOC_ENABLE pps=$PPS_ENABLE (replug required after proto change)"
 fi
 if [ "$high_temp_hold" = "0" ] && plc_bypass_active; then
     plc_hold=1
@@ -1450,15 +1448,6 @@ while true; do
         pps_cap_cur=0
         pps_cap_logged=0
         log "PPS_55W_ENABLE=$PPS_55W_ENABLE hot-applied (runtime PPS cap $([ "$PPS_55W_ENABLE" = "1" ] && echo 5000 || echo 3000)mA, stock temp tiers still enforced)"
-    fi
-    if [ "$BYPASS_FORCE_BUCK" != "$bypass_buck_last" ]; then
-        bypass_buck_last=$BYPASS_FORCE_BUCK
-        if [ "$high_temp_hold" = "0" ]; then
-            sync_plc_force_buck "$BYPASS_FORCE_BUCK" || true
-            log "BYPASS_FORCE_BUCK=$BYPASS_FORCE_BUCK hot-applied"
-        else
-            log "BYPASS_FORCE_BUCK=$BYPASS_FORCE_BUCK changed during high_temp_hold (deferred)"
-        fi
     fi
     if [ "$SHUTDOWN_ENABLE" != "$shutdown_en_last" ] || [ "$SHUTDOWN_VOLTAGE" != "$shutdown_v_last" ]; then
         shutdown_en_last=$SHUTDOWN_ENABLE

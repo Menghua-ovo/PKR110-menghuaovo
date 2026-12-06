@@ -194,7 +194,7 @@ ko_hooks_usable() {
 
 # 无可用内核钩子时的一加 Ace 5 Pro 安全降级包络（仅修改本进程内变量，不写配置文件）：
 #  - 关闭全部内核钩子（full_hook / ladder_hook / warm_hook / pdo_hook）；
-#  - 三方 PPS 目标压到 4480mV（低于原厂 4500mV 末档，避免撞档掉 5V）；PPS 电流回到 4000mA；UFCS 目标不超过 4500mV；
+#  - 三方 PPS 目标压到 4480mV（低于原厂 4500mV 末档，避免撞档掉 5V）；PPS 电流回到 3000mA；UFCS 目标不超过 4500mV；
 #  - 同步收敛 FV_TARGET / STOP_ZONE / WARN_ZONE / VOLT_MAX / HARD_RED / FAILSAFE；
 #  - 温控目标压到 43.0°C，低于原厂 44.0°C WARM 门槛，避免无 warm_hook 时掉 5V。
 # 返回 0 表示已降级，1 表示钩子可用、未改动。

@@ -9,7 +9,7 @@
 
 > **一加 Ace 5 Pro 适配说明（必读）**
 > - 本包默认按 Ace 5 Pro 性能档配置：UFCS 目标 `4560mV`、PPS 目标 `4550mV`、`FAILSAFE=4575mV`、`PPS_CAP_MAX=5000mA`、温控目标 `50.0°C`。
-> - **55W PPS**：`PPS_55W_ENABLE=1` 时模块允许 PPS 请求 5000mA（约 55W），并按原厂温度档限流：电池 `<41.0°C` 5000mA、`41.0–42.9°C` 3000mA、`>=43.0°C` 2000mA；关闭开关则硬封顶 3000mA（约 33W）。**55W 的硬前提是已刷入配套 DTBO**（`curr_max_ma=5000`、`pps_ibat_over_*=6400`、`pps_full_normal_*_vbat=4560/4580`），只刷模块不会突破原厂 33W 限制。
+> - **55W PPS**：`PPS_55W_ENABLE=1` 时模块允许 PPS 请求 5000mA（约 55W），并按原厂温度档限流：电池 `<41.0°C` 5000mA、`41.0–42.9°C` 3000mA、`>=43.0°C` 2000mA；关闭开关则硬封顶 3000mA（约 33W）。**55W 的硬前提是已刷入配套 DTBO**（`curr_max_ma=5000`、`pps_ibat_over_*=6400`、`pps_full_normal_*_vbat=4560/4580`）。只刷模块时，5A 请求会被原厂 `pps_ibat_over_*`（4400mA）与 `pps_full_normal_*`（4500/4540mV）提前打断，无法稳定 55W。
 > - `bin/pkr110_menghuaovo.ko` 源自一加 13（`PJZ110`）的 `6.6.118-4k` 构建，已在本机 Ace 5 Pro `6.6.118-android15-8-g9bc34d5b0c79-abogki537459655-4k`（`PKR110_17.0.0.101(CN01)`）实测加载成功，`puc_stat` 的 `kprobe_ok=1`、`poisoned=0`，full/ladder/warm/pdo 四类钩子可用。`service.sh` 闸门为 `6.6.118*`，加载后再以 `puc_stat` 判定；其他内核或探针异常会自动降级为纯用户态控充。
 > - **2.8V 关机截止**：通过 `/proc/oplus-votable/{GAUGE_SHUTDOWN_VOLTAGE,GAUGE_TERM_VOLTAGE,TARGET_SHUTDOWN_VOLTAGE,TARGET_TERM_VOLTAGE}` 写入 `force_val=2800` + `force_active=1`，覆盖原厂 3.1V 投票；`SHUTDOWN_ENABLE=0`、停服或卸载时自动清除 force 恢复原厂。
 > - 无可用 `pkr110_menghuaovo.ko` 时仍保留纯用户态控充：UFCS/PPS 恒压调流、闭环温控、50°C 高温退回、旁路让渡、协议开关、WebUI 与曲线记录；此时自动关闭 55W、把 PPS 压到 `4480mV/3000mA`、UFCS 压到 `<=4500mV`、温控压到 `43.0°C`，不会阻塞充电或写坏原厂节点。
@@ -24,7 +24,7 @@
 | 电池 | 2×3000mAh / 7.64V / 6000mAh 等效 | 2×3050mAh / 7.66V / 6100mAh 等效 |
 | 有线快充 | 100W SUPERVOOC | 100W SUPERVOOC |
 | 三方 UFCS/PPS 原厂策略 | 非认证头最高 44W | 非认证头最高 33W（DT `curr_max_ma=3000`，约 3.6A@9V） |
-| 本模块 PPS 默认 | — | `PPS_CAP_MAX=5000mA` + `PPS_55W_ENABLE=1`；已刷配套 DTBO 时可至约 55W，未刷 DTBO 仍受原厂 33W 限制 |
+| 本模块 PPS 默认 | — | `PPS_CAP_MAX=5000mA` + `PPS_55W_ENABLE=1`；已刷配套 DTBO 时可至约 55W；未刷 DTBO 时 5A 请求会被原厂电池过流保护（4400mA）与满充判据打断，无法稳定 55W |
 | 原厂 PPS 满充参考 | 三方组 4500mV | 原 DT `pps_full_normal_hw_vbat=4540mV`；配套 55W DTBO 已改为 `sw/hw=4560/4580` |
 | 旁路供电 | 支持 | 支持 |
 | 内核 | 6.6.118 系列 | 6.6.118 系列（`PKR110_17.0.0.101` 实测通过） |
@@ -176,7 +176,7 @@ PKR110-menghuaovo/
    - `uname -r` 应为 `6.6.118*`；`logs/pkr110.log` 应出现 `insmod cvchg rc=0` 与 `KO_HOOKS_OK`，`cat /sys/module/cvchg/parameters/puc_stat` 应为 `calls patched kprobe_ok=1 poisoned=0 ...`。
    - 若内核不是 `6.6.118*` 或 `puc_stat` 异常，日志会出现 `KO_SKIP`/`KO_UNAVAILABLE`/`KO_HOOKS_DEGRADED`，模块自动降级为 `PPS 4480mV / UFCS <=4500mV / 温控 <=43.0°C`，不影响正常充电。
    - 关机电压：`adb shell "su -c 'cat /proc/oplus-votable/GAUGE_SHUTDOWN_VOLTAGE/effective'"` 应显示 `DEBUG_FORCE_CLIENT ... v=2800`；关闭 `SHUTDOWN_ENABLE` 后应恢复原厂 `3100` 投票。
-   - PPS 55W：先在 WebUI 开启「55W PPS 策略」，使用支持 5A PPS PDO 的充电器，在电池 `<41°C`、SOC 较低时观察 `PPS_CURR/effective` 与 `LAST_TARGET_MA` 应接近 `5000`，日志出现 `CAP proto=8 ... pps_cap=5000 pps_55w=1`，且 `dmesg` 中 `normal_current=5000`、`pps_ibat_over_oplus/third=6400`、`pps_full_normal_*_vbat=4560/4580`。若未刷 DTBO，实际功率仍会被原厂限制在约 33W，并可能看到 `PPS_ERR_IBAT_OVER` 或满充提前退出。
+   - PPS 55W：先在 WebUI 开启「55W PPS 策略」，使用支持 5A PPS PDO 的充电器，在电池 `<41°C`、SOC 较低时观察 `PPS_CURR/effective` 与 `LAST_TARGET_MA` 应接近 `5000`，日志出现 `CAP proto=8 ... pps_cap=5000 pps_55w=1`，且 `dmesg` 中 `normal_current=5000`、`pps_ibat_over_oplus/third=6400`、`pps_full_normal_*_vbat=4560/4580`。若未刷 DTBO，5A 请求会被 `PPS_ERR_IBAT_OVER` 或原厂 4500/4540mV 满充判据打断，无法稳定 55W。
    - 55W 关闭时：`PPS_55W_ENABLE=0` 后日志 `CAP ... pps_cap=3000 pps_55w=0`，实际请求上限回落到 3000mA。
    - WebUI 总览应显示 `PKR110-menghuaovo`、版本 `V1.0.0`，并正确显示钩子/关机电压/协议状态。
 
