@@ -1,0 +1,9 @@
+*.zip
+dtbo_*.img
+!dtbo/README.md
+logs/
+*.log
+*.csv
+*.csv.gz
+.DS_Store
+Thumbs.db
