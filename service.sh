@@ -1,19 +1,19 @@
 #!/system/bin/sh
 # 开机自启服务（UFCS/PPS 多协议恒压 + >=50°C 交还原厂 + 零轮询插电监听）
-# 内核钩子统一收口：仅由 pkr110.sh 在 ENGAGE 接管期置 1，本服务绝不开启钩子，空闲/异常退出均置 0。
+# 内核钩子统一收口：仅由 menghua_ace5pro_power_policy.sh 在 ENGAGE 接管期置 1，本服务绝不开启钩子，空闲/异常退出均置 0。
 case "$0" in
     */*) _sdir=${0%/*} ;;
     *)   _sdir=. ;;
 esac
 MODDIR=$(cd "$_sdir" 2>/dev/null && pwd)
-[ -n "$MODDIR" ] || MODDIR=/data/adb/modules/pkr110_menghuaovo
+[ -n "$MODDIR" ] || MODDIR=/data/adb/modules/menghua_ace5pro
 
-. "$MODDIR/lib/pkr110_common.sh"
+. "$MODDIR/lib/menghua_ace5pro_common.sh"
 
 LOGDIR=$MODDIR/logs
 KEEP_LOG=2
 mkdir -p "$LOGDIR" 2>/dev/null
-LOG=$LOGDIR/pkr110.log
+LOG=$LOGDIR/menghua_ace5pro.log
 SVC_LOCKD=$LOGDIR/.service.lock
 
 service_clear_hooks() {
@@ -53,7 +53,7 @@ service_other_instance_running() {
     is_num "$other" && [ "$other" -gt 1 ] && kill -0 "$other" 2>/dev/null
 }
 
-pkr110_is_running() {
+menghua_ace5pro_is_running() {
     local cpid=""
     if command -v find_module_pids >/dev/null 2>&1; then
         find_module_pids "$MODDIR"
@@ -61,18 +61,34 @@ pkr110_is_running() {
             return 0
         fi
     fi
-    read_val "$LOGDIR/.pkr110.lock/pid"
+    read_val "$LOGDIR/.menghua_ace5pro.lock/pid"
     cpid=$_rv
     if is_num "$cpid" && [ "$cpid" -gt 1 ] && kill -0 "$cpid" 2>/dev/null; then
         if [ -r "/proc/$cpid/cmdline" ]; then
             case "$(tr '\0' ' ' < "/proc/$cpid/cmdline" 2>/dev/null)" in
-                *pkr110.sh*) return 0 ;;
+                *menghua_ace5pro_power_policy.sh*) return 0 ;;
             esac
         else
             return 0
         fi
     fi
     return 1
+}
+
+# 触控采样率循环独立于充电控制器运行；service.sh 只负责确保它存活。
+touch_loop_ensure() {
+    local tpid=0
+    [ -f "$MODDIR/bin/menghua_ace5pro_touch_policy.sh" ] || return 0
+    if command -v find_module_pids >/dev/null 2>&1; then
+        find_module_pids "$MODDIR"
+        tpid=${TOUCH_PID:-0}
+    fi
+    if is_num "$tpid" && [ "$tpid" -gt 1 ] && kill -0 "$tpid" 2>/dev/null; then
+        return 0
+    fi
+    echo "[$(log_ts)] touch loop start (parent=$$)" >> "$LOG"
+    sh "$MODDIR/bin/menghua_ace5pro_touch_policy.sh" --loop "$$" >> "$LOGDIR/touch.log" 2>&1 &
+    return 0
 }
 
 service_lock_acquire() {
@@ -132,7 +148,7 @@ trap 'exit 143' TERM
 trap 'exit 130' INT
 trap 'exit 129' HUP
 
-# 日志轮转：保留 3 份（pkr110.log + .1 + .2），清理历史遗留 .prev；CSV 不自动删除（由 WebUI 管理）
+# 日志轮转：保留 3 份（menghua_ace5pro.log + .1 + .2），清理历史遗留 .prev；CSV 不自动删除（由 WebUI 管理）
 LOG_MAX_BYTES=524288
 rotate_log() {
     local idx prev
@@ -164,7 +180,7 @@ _device=$(getprop ro.product.device 2>/dev/null)
 echo "[$(log_ts)] service start pid=$$ MODDIR=$MODDIR model=${_model:-NA} device=${_device:-NA}" >> "$LOG"
 
 apply_protocol_modes() {
-    conf_parse_file "$MODDIR/pkr110.conf"
+    conf_parse_file "$MODDIR/menghua_ace5pro.conf"
     if ! enforce_protocol_safety; then
         echo "[$(log_ts)] ALL_PROTOCOLS_DISABLED fail-closed -> PPS_ENABLE=1" >> "$LOG"
     fi
@@ -175,7 +191,7 @@ apply_protocol_modes() {
 
 service_sync_lifecycle() {
     local force_clear=${1:-0} _bt=""
-    conf_parse_file "$MODDIR/pkr110.conf"
+    conf_parse_file "$MODDIR/menghua_ace5pro.conf"
     read_batt_temp && _bt=$_batt_temp
     if ht_hold_is_active "$_bt" "$ENGAGE_MAX_TEMP" "$ENGAGE_RESUME_TEMP"; then
         if is_int "$_bt" && [ "$_bt" -ge "$ENGAGE_MAX_TEMP" ]; then
@@ -205,7 +221,7 @@ is_failsafe_latched() {
     [ "$fa" = "1" ] && [ "$fv" = "1" ]
 }
 
-service_clean_stale_pkr110_lock() {
+service_clean_stale_menghua_ace5pro_lock() {
     local cpid=""
     if command -v find_module_pids >/dev/null 2>&1; then
         find_module_pids "$MODDIR"
@@ -213,18 +229,18 @@ service_clean_stale_pkr110_lock() {
             return 0
         fi
     fi
-    read_val "$LOGDIR/.pkr110.lock/pid"
+    read_val "$LOGDIR/.menghua_ace5pro.lock/pid"
     cpid=$_rv
     if is_num "$cpid" && [ "$cpid" -gt 1 ] && kill -0 "$cpid" 2>/dev/null; then
         if [ -r "/proc/$cpid/cmdline" ]; then
             case "$(tr '\0' ' ' < "/proc/$cpid/cmdline" 2>/dev/null)" in
-                *pkr110.sh*) return 0 ;;
+                *menghua_ace5pro_power_policy.sh*) return 0 ;;
             esac
         else
             return 0
         fi
     fi
-    rm -rf "$LOGDIR/.pkr110.lock" 2>/dev/null
+    rm -rf "$LOGDIR/.menghua_ace5pro.lock" 2>/dev/null
 }
 
 # 等待开机完成；仅开机早期（uptime < 60s）等待驱动稳定，手动重启秒起
@@ -257,18 +273,21 @@ else
     done
 fi
 
-# 内置 pkr110_menghuaovo.ko 源自一加13 ColorOS16 6.6.118-4k 构建，已在一加 Ace 5 Pro
+# 触控优化与充电控制解耦：开机完成后拉起一次，之后主循环负责保活
+touch_loop_ensure
+
+# 内置 menghua_ace5pro_power_policy.ko 源自一加13 ColorOS16 6.6.118-4k 构建，已在一加 Ace 5 Pro
 # 6.6.118 系列内核（含 17.0.0.101）实测可加载，四类钩子均可用。
 # 闸门放宽为 6.6.118*：加载成功后再用 puc_stat 的 kprobe_ok/poisoned 判定钩子是否真正可用；
 # 任何不符或加载失败都自动降级纯用户态（PPS<=4480；UFCS<=4500；温控<=43.0°C）。
 KO_KVER_GLOB="6.6.118*"
-if pkr110_loaded; then
-    echo "[$(log_ts)] pkr110 already loaded" >> "$LOG"
+if menghua_ace5pro_loaded; then
+    echo "[$(log_ts)] menghua_ace5pro already loaded" >> "$LOG"
 else
     _kver=$(uname -r 2>/dev/null)
     case "$_kver" in
         $KO_KVER_GLOB)
-            insmod "$MODDIR/bin/pkr110_menghuaovo.ko" >> "$LOG" 2>&1
+            insmod "$MODDIR/bin/menghua_ace5pro_power_policy.ko" >> "$LOG" 2>&1
             _insmod_rc=$?
             echo "[$(log_ts)] insmod cvchg rc=$_insmod_rc kver=$_kver" >> "$LOG"
             ;;
@@ -276,11 +295,11 @@ else
             echo "[$(log_ts)] KO_SKIP: kernel='${_kver:-NA}' not in '$KO_KVER_GLOB' -> userspace-only mode (hooks off, PPS<=4480, thermal<=43.0C)" >> "$LOG"
             ;;
     esac
-    if ! pkr110_loaded; then
+    if ! menghua_ace5pro_loaded; then
         echo "[$(log_ts)] KO_UNAVAILABLE: running userspace-only fallback (no hooks; PPS<=4480; UFCS<=4500; thermal<=43.0C)" >> "$LOG"
     fi
 fi
-if pkr110_loaded; then
+if menghua_ace5pro_loaded; then
     if ko_hooks_usable; then
         echo "[$(log_ts)] KO_HOOKS_OK: puc_stat kprobe registered, full/ladder hooks available" >> "$LOG"
     else
@@ -289,10 +308,10 @@ if pkr110_loaded; then
     fi
 fi
 
-# 启动阶段确保内核钩子归零（待 pkr110.sh 真正 ENGAGE 时再按配置开启）
+# 启动阶段确保内核钩子归零（待 menghua_ace5pro_power_policy.sh 真正 ENGAGE 时再按配置开启）
 service_clear_hooks
 
-conf_parse_file "$MODDIR/pkr110.conf"
+conf_parse_file "$MODDIR/menghua_ace5pro.conf"
 _boot_bt=""
 read_batt_temp && _boot_bt=$_batt_temp
 if ht_hold_is_active "$_boot_bt" "$ENGAGE_MAX_TEMP" "$ENGAGE_RESUME_TEMP"; then
@@ -310,7 +329,7 @@ else
     else
         echo "[$(log_ts)] hooks unavailable: ko not loaded or puc_stat kprobe_ok=0/poisoned -> userspace-only" >> "$LOG"
     fi
-    if ! pkr110_is_running; then
+    if ! menghua_ace5pro_is_running; then
         clear_all_forces
         apply_protocol_modes
         echo "[$(log_ts)] pre-wait protocol mode applied (UFCS_ENABLE=$UFCS_ENABLE VOOC_ENABLE=$VOOC_ENABLE PPS_ENABLE=$PPS_ENABLE PPS_55W_ENABLE=$PPS_55W_ENABLE)" >> "$LOG"
@@ -319,10 +338,11 @@ fi
 
 export MODDIR
 export LOG_DIR="$LOGDIR"
-export CONF="$MODDIR/pkr110.conf"
+export CONF="$MODDIR/menghua_ace5pro.conf"
 while true; do
-    if pkr110_is_running; then
-        echo "[$(log_ts)] pkr110 already running -> skip wait & pre-start clear" >> "$LOG"
+    touch_loop_ensure
+    if menghua_ace5pro_is_running; then
+        echo "[$(log_ts)] menghua_ace5pro already running -> skip wait & pre-start clear" >> "$LOG"
         sleep 60
         continue
     fi
@@ -331,17 +351,17 @@ while true; do
     if [ "$_rv" = "1" ]; then
         # 已经插着电（比如重启服务时）：直接进入控制，不要再等插入边沿，
         # 否则必须拔插一次才会拉起控制器
-        echo "[$(log_ts)] usb 已在线，跳过 pkr110_charger_wait" >> "$LOG"
-    elif [ -x "$MODDIR/bin/pkr110_charger_wait" ]; then
-        "$MODDIR/bin/pkr110_charger_wait"
+        echo "[$(log_ts)] usb 已在线，跳过 menghua_ace5pro_charger_wait" >> "$LOG"
+    elif [ -x "$MODDIR/bin/menghua_ace5pro_charger_wait" ]; then
+        "$MODDIR/bin/menghua_ace5pro_charger_wait"
         rc=$?
         if [ $rc -ne 0 ]; then
-            echo "[$(log_ts)] pkr110_charger_wait rc=$rc, fallback 30s" >> "$LOG"
+            echo "[$(log_ts)] menghua_ace5pro_charger_wait rc=$rc, fallback 30s" >> "$LOG"
             sleep 30
             continue
         fi
     else
-        echo "[$(log_ts)] 缺 pkr110_charger_wait，回退 30s 轮询" >> "$LOG"
+        echo "[$(log_ts)] 缺 menghua_ace5pro_charger_wait，回退 30s 轮询" >> "$LOG"
         while true; do
             read_val /sys/class/power_supply/usb/online
             [ "$_rv" = "1" ] && break
@@ -349,8 +369,8 @@ while true; do
         done
     fi
     sleep 3
-    if pkr110_is_running; then
-        echo "[$(log_ts)] pkr110 already running -> skip pre-start clear & launch" >> "$LOG"
+    if menghua_ace5pro_is_running; then
+        echo "[$(log_ts)] menghua_ace5pro already running -> skip pre-start clear & launch" >> "$LOG"
         sleep 60
         continue
     fi
@@ -359,23 +379,23 @@ while true; do
     else
         echo "[$(log_ts)] pre-start high-temp hold -> keep stock (forces released)" >> "$LOG"
     fi
-    echo "[$(log_ts)] charger online -> start pkr110" >> "$LOG"
-    sh "$MODDIR/bin/pkr110.sh" >> "$LOG" 2>&1
+    echo "[$(log_ts)] charger online -> start menghua_ace5pro" >> "$LOG"
+    sh "$MODDIR/bin/menghua_ace5pro_power_policy.sh" >> "$LOG" 2>&1
     rc=$?
-    if [ "$rc" -eq 42 ] || pkr110_is_running; then
-        echo "[$(log_ts)] pkr110 already running (rc=$rc) -> skip post-exit cleanup" >> "$LOG"
+    if [ "$rc" -eq 42 ] || menghua_ace5pro_is_running; then
+        echo "[$(log_ts)] menghua_ace5pro already running (rc=$rc) -> skip post-exit cleanup" >> "$LOG"
         sleep 60
         continue
     fi
     service_clear_hooks
     rm -f "$LOGDIR/.thermal"* "$LOGDIR/.state"* 2>/dev/null
-    echo "[$(log_ts)] pkr110 exited rc=$rc" >> "$LOG"
+    echo "[$(log_ts)] menghua_ace5pro exited rc=$rc" >> "$LOG"
 
-    # 若 pkr110.sh 在 FAILSAFE 锁存（CHG_DISABLE=1）且 USB 仍在线时异常退出，
+    # 若 menghua_ace5pro_power_policy.sh 在 FAILSAFE 锁存（CHG_DISABLE=1）且 USB 仍在线时异常退出，
     # 绝不误放 CHG_DISABLE，等待拔线或人工解除后再释放全部节点
     read_val /sys/class/power_supply/usb/online
     if [ "$_rv" = "1" ] && is_failsafe_latched; then
-        service_clean_stale_pkr110_lock
+        service_clean_stale_menghua_ace5pro_lock
         rm -f "$LOGDIR/.thermal"* "$LOGDIR/.state"* 2>/dev/null
         service_clear_hooks
         clear_all_forces keep_chg_disable

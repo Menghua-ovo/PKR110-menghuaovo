@@ -1,11 +1,11 @@
-/* PKR110-menghuaovo MIUIX WebUI 前端控制逻辑 */
+/* 梦华 Ace 5 Pro 工具箱 MIUIX WebUI 前端控制逻辑 */
 (function () {
   "use strict";
 
-  var DEFAULT_MODULE_DIR = "/data/adb/modules/pkr110_menghuaovo";
+  var DEFAULT_MODULE_DIR = "/data/adb/modules/menghua_ace5pro";
   var POLL_MS = 2500;
   var OP_TIMEOUT_MS = 25000;
-  var CSV_NAME_RE = /^pkr110-run-[0-9]{1,20}\.csv(\.gz)?$/;
+  var CSV_NAME_RE = /^menghua_ace5pro-run-[0-9]{1,20}\.csv(\.gz)?$/;
 
   function $(id) { return document.getElementById(id); }
 
@@ -49,7 +49,7 @@
   };
 
   var ERR_MAP = {
-    pkr110_not_loaded: "PKR110 内核模块未加载",
+    menghua_ace5pro_not_loaded: "PKR110 内核模块未加载",
     invalid_temp_bounds: "高温退回阈值无效：需满足 30°C ≤ 恢复 < 退回 ≤ 50°C",
     invalid_value: "参数超出安全校验范围，请检查输入",
     fv_lt_setpoint: "FV 节点上限 FV_TARGET 不能小于恒压目标 SETPOINT",
@@ -66,7 +66,7 @@
     unknown_key: "未知配置键名",
     invalid_arg: "命令参数无效",
     unknown_cmd: "未知后端命令",
-    missing_common_sh: "缺少公共库 lib/pkr110_common.sh，模块文件可能不完整",
+    missing_common_sh: "缺少公共库 lib/menghua_ace5pro_common.sh，模块文件可能不完整",
     timeout: "命令执行超时，请稍后重试",
     all_protocols_disabled: "至少保留一种快充协议，不能同时关闭 UFCS / VOOC / PPS",
     use_set_conf: "请通过配置开关修改内核钩子，禁止直接启用内核节点",
@@ -154,6 +154,7 @@
     csvDetail: null,
     csvSeries: { power: true, current: true, temp: true, soc: false, vbat: false },
     csvScrubIdx: null,
+    touchCustomOpen: false,
     busy: false
   };
 
@@ -215,7 +216,7 @@
         resolve({ code: -1, out: "", err: "no_ksu" });
         return;
       }
-      var name = "__pkr110_cb_" + (++cbSeq) + "_" + Date.now();
+      var name = "__menghua_ace5pro_cb_" + (++cbSeq) + "_" + Date.now();
       var done = false;
       var timer = setTimeout(function () { finish(-2, "", "timeout"); }, timeoutMs);
 
@@ -265,7 +266,7 @@
   }
 
   function sh(args) {
-    return "sh " + moduleDir + "/bin/pkr110_webui.sh " + args;
+    return "sh " + moduleDir + "/bin/menghua_ace5pro_webui.sh " + args;
   }
 
   // 串行化所有写配置/节点/删除类操作，避免快速连点导致并发写竞争
@@ -394,6 +395,36 @@
     if (!el) return;
     el.classList.toggle("on", !!on);
     el.setAttribute("aria-checked", on ? "true" : "false");
+  }
+
+  function renderTouchRate(rate, available, enabled) {
+    var group = $("touchRateGroup");
+    if (!group) return;
+    var isPreset = rate === 120 || rate === 240 || rate === 360;
+    var showCustom = state.touchCustomOpen || !isPreset;
+    var btns = group.querySelectorAll("[data-touch-rate]");
+    for (var i = 0; i < btns.length; i++) {
+      var v = btns[i].getAttribute("data-touch-rate");
+      var active = v === "custom" ? showCustom : (!showCustom && Number(v) === rate);
+      btns[i].classList.toggle("active", active);
+      btns[i].setAttribute("aria-pressed", active ? "true" : "false");
+      btns[i].disabled = !available;
+    }
+    var row = $("touchCustomRow");
+    if (row) row.hidden = !showCustom;
+    var input = $("inTouchRate");
+    if (input) {
+      input.disabled = !available;
+      if (document.activeElement !== input) input.value = String(rate);
+    }
+    var applyBtn = $("touchRateApplyBtn");
+    if (applyBtn) applyBtn.disabled = !available;
+    var cur = $("touchRateCurrent");
+    if (cur) {
+      if (!available) cur.textContent = "未检测到 touchHidlTest";
+      else if (!enabled) cur.textContent = rate + "Hz（已关闭）";
+      else cur.textContent = rate + "Hz";
+    }
   }
 
   function formatCmdError(res, kv, fallbackMsg) {
@@ -586,7 +617,12 @@
       d.CFG_THERMAL_TARGET || "",
       d.CFG_ENGAGE_MAX_TEMP || "",
       d.CFG_ENGAGE_RESUME_TEMP || "",
-      d.CFG_FAILSAFE_RECOVER_MV || ""
+      d.CFG_FAILSAFE_RECOVER_MV || "",
+      d.CFG_TOUCH_ENABLE || "",
+      d.CFG_TOUCH_RATE || "",
+      d.TOUCH_AVAILABLE || "",
+      d.TOUCH_APPLIED || "",
+      d.TOUCH_LOOP_PID || ""
     ].join("|");
     if (key === lastNoticeKey) return;
     lastNoticeKey = key;
@@ -618,6 +654,11 @@
     if (isBypass) {
       addNotice("warn", "检测到系统旁路充电（PLC）已开启，强控节点与内核钩子已自动释放交还原厂；关闭旁路供电后自动恢复接管。");
     }
+    if (d.CFG_TOUCH_ENABLE === "1" && d.TOUCH_AVAILABLE !== "1") {
+      addNotice("warn", "未检测到 touchHidlTest，触控采样率写入不可用；触控 XML 仍会按开关状态在开机时尝试挂载。");
+    } else if (d.CFG_TOUCH_ENABLE === "1" && d.TOUCH_AVAILABLE === "1" && num(d.TOUCH_LOOP_PID, 0) === 0) {
+      addNotice("warn", "触控采样服务未运行，请重启模块服务或设备后再试。");
+    }
     if (d.CTL_PHASE === "failsafe") {
       var recMv = num(d.CFG_FAILSAFE_RECOVER_MV, 4200);
       addNotice("danger", "已触发 FAILSAFE 过压锁存保护（CHG_DISABLE=1），需单芯电压回落至 " + recMv + "mV 以下或物理拔线恢复。");
@@ -645,6 +686,7 @@
     d.CFG_LADDER_HOOK_ENABLE = d.CFG_LADDER_HOOK_ENABLE === "1" ? "1" : "0";
     d.CFG_PPS_55W_ENABLE     = d.CFG_PPS_55W_ENABLE     === "0" ? "0" : "1";
     d.CFG_SHUTDOWN_ENABLE    = d.CFG_SHUTDOWN_ENABLE    === "0" ? "0" : "1";
+    d.CFG_TOUCH_ENABLE       = d.CFG_TOUCH_ENABLE       === "0" ? "0" : "1";
     var isHt = d.CTL_PHASE === "high_temp" || d.HT_HOLD === "1";
     var isBypass = d.CTL_PHASE === "bypass" || d.PLC_BYPASS === "1";
 
@@ -766,6 +808,52 @@
       } else {
         sdEl.classList.add("offline");
         sdEl.textContent = "原厂 3100 mV";
+      }
+    }
+
+    // Tab 2 触控优化
+    var touchOn = d.CFG_TOUCH_ENABLE === "1";
+    var touchAvail = d.TOUCH_AVAILABLE === "1";
+    var touchApplied = d.TOUCH_APPLIED === "1";
+    var touchLoop = num(d.TOUCH_LOOP_PID, 0) > 0;
+    var touchCfgRate = num(d.CFG_TOUCH_RATE, 360);
+    var touchEffRate = num(d.TOUCH_RATE, touchCfgRate);
+    setSwitch("touchSwitch", touchOn);
+    renderTouchRate(touchCfgRate, touchAvail, touchOn);
+    if ($("touchNodePill")) {
+      var tpEl = $("touchNodePill");
+      tpEl.className = "node-pill";
+      if (!touchAvail) {
+        tpEl.classList.add("offline");
+        tpEl.textContent = "缺少 touchHidlTest";
+      } else if (!touchOn) {
+        tpEl.classList.add("offline");
+        tpEl.textContent = "已关闭 · 原厂 120Hz";
+      } else if (touchApplied && touchLoop) {
+        tpEl.classList.add("ok");
+        tpEl.textContent = "写入中 · " + touchEffRate + "Hz";
+      } else if (touchLoop) {
+        tpEl.classList.add("warn");
+        tpEl.textContent = "写入异常";
+      } else {
+        tpEl.classList.add("warn");
+        tpEl.textContent = "采样服务未运行";
+      }
+    }
+    if ($("touchPill")) {
+      var tpill = $("touchPill");
+      tpill.className = "badge";
+      if (!touchAvail) tpill.textContent = "不可用";
+      else if (!touchOn) tpill.textContent = "已关闭";
+      else tpill.textContent = touchEffRate + " Hz";
+    }
+    if ($("touchTip")) {
+      if (!touchAvail) {
+        $("touchTip").textContent = "未检测到 touchHidlTest，采样率写入不可用；触控 XML 仍会按开关状态在开机时尝试挂载。";
+      } else if (!touchOn) {
+        $("touchTip").textContent = "已关闭采样率写入，恢复原厂 120Hz 并关闭游戏增强位；XML 触控优化将在下次开机时跳过。";
+      } else {
+        $("touchTip").textContent = "当前写入 " + touchEffRate + "Hz；XML 触控参数在开机时挂载，切换开关后需重启生效。";
       }
     }
 
@@ -1019,7 +1107,9 @@
       var kv = parseKV(res.out);
       if (isCmdOk(res, kv)) {
         syncBaselineFromPairs(pairs);
-        if (kv.DEFERRED_HIGH_TEMP === "1") {
+        if (opts.successMsg) {
+          toast(opts.successMsg);
+        } else if (kv.DEFERRED_HIGH_TEMP === "1") {
           toast("配置已保存；当前处于高温退回原厂状态，降温恢复后自动生效");
         } else if (kv.REPLUG_REQUIRED === "1") {
           toast("配置已保存，请物理重新拔插充电器使其生效");
@@ -2239,7 +2329,96 @@
       });
     });
 
-    // Tab 2 内核钩子配置开关：写 pkr110.conf，由运行中的 pkr110.sh 热同步，不直接裸写内核节点
+    // Tab 2 触控优化：开关与采样率即时写入 menghua_ace5pro.conf，后端立即应用一次
+    function applyTouchRate(rate) {
+      if (!state.status) return;
+      var prevRate = num(state.status.CFG_TOUCH_RATE, 360);
+      state.status.CFG_TOUCH_RATE = String(rate);
+      state.touchCustomOpen = false;
+      renderTouchRate(rate, state.status.TOUCH_AVAILABLE === "1", state.status.CFG_TOUCH_ENABLE === "1");
+      enqueueMutation(async function () {
+        await applyConfPairs(["TOUCH_RATE=" + rate], {
+          quiet: true,
+          revertOnFail: true,
+          keepDirty: true,
+          successMsg: "触控采样率已设置为 " + rate + "Hz",
+          onRollback: function () {
+            if (state.status) state.status.CFG_TOUCH_RATE = String(prevRate);
+            renderTouchRate(prevRate, state.status.TOUCH_AVAILABLE === "1", state.status.CFG_TOUCH_ENABLE === "1");
+          }
+        });
+      });
+    }
+
+    onEl("touchSwitch", "click", function () {
+      enqueueMutation(async function () {
+        if (!state.status) return;
+        var prevVal = state.status.CFG_TOUCH_ENABLE === "0" ? "0" : "1";
+        var next = prevVal === "1" ? "0" : "1";
+        setSwitch("touchSwitch", next === "1");
+        state.status.CFG_TOUCH_ENABLE = next;
+        var pairs = ["TOUCH_ENABLE=" + next];
+        if (next === "1") pairs.push("TOUCH_RATE=" + num(state.status.CFG_TOUCH_RATE, 360));
+        await applyConfPairs(pairs, {
+          quiet: true,
+          revertOnFail: true,
+          keepDirty: true,
+          successMsg: next === "1"
+            ? (state.status.TOUCH_AVAILABLE === "1"
+                ? "触控优化已开启；采样率立即生效，XML 触控参数需重启后生效"
+                : "触控优化已开启；未检测到 touchHidlTest，仅 XML 触控参数会在重启后尝试挂载")
+            : "触控优化已关闭；已恢复原厂 120Hz，XML 挂载将在下次开机时跳过",
+          onRollback: function () {
+            if (state.status) state.status.CFG_TOUCH_ENABLE = prevVal;
+            setSwitch("touchSwitch", prevVal === "1");
+          }
+        });
+      });
+    });
+
+    (function bindTouchRateGroup() {
+      var group = $("touchRateGroup");
+      if (!group) return;
+      group.addEventListener("click", function (e) {
+        var btn = e.target && e.target.closest ? e.target.closest("[data-touch-rate]") : null;
+        if (!btn || !group.contains(btn)) return;
+        var v = btn.getAttribute("data-touch-rate");
+        if (v === "custom") {
+          state.touchCustomOpen = true;
+          if (state.status) {
+            renderTouchRate(num(state.status.CFG_TOUCH_RATE, 360),
+              state.status.TOUCH_AVAILABLE === "1",
+              state.status.CFG_TOUCH_ENABLE === "1");
+          }
+          var inp = $("inTouchRate");
+          if (inp) { inp.focus(); inp.select(); }
+          return;
+        }
+        var rate = Number(v);
+        if (!isFinite(rate) || rate < 60 || rate > 1000) return;
+        applyTouchRate(rate);
+      });
+    })();
+
+    onEl("touchRateApplyBtn", "click", function () {
+      var inp = $("inTouchRate");
+      if (!inp) return;
+      var v = parseInt(inp.value, 10);
+      if (!isFinite(v) || v < 60 || v > 1000) {
+        toast("采样率需为 60–1000 的整数");
+        inp.focus();
+        return;
+      }
+      applyTouchRate(v);
+    });
+    onEl("inTouchRate", "keydown", function (e) {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        if ($("touchRateApplyBtn")) $("touchRateApplyBtn").click();
+      }
+    });
+
+    // Tab 2 内核钩子配置开关：写 menghua_ace5pro.conf，由运行中的 menghua_ace5pro_power_policy.sh 热同步，不直接裸写内核节点
     function enqueueHookToggle(switchId, cfgKey, confKey, extraPairs) {
       return enqueueMutation(async function () {
         if (!state.status || state.status.HOOK_LOADED !== "1") return;
@@ -2386,7 +2565,7 @@
 
     onEl("resetConfBtn", "click", function () {
       if (state.busy) return;
-      openModal("恢复默认配置", "将把 pkr110.conf 重置为默认参数（一加 Ace 5 Pro 性能档：UFCS 4560mV / PPS 4550mV / 55W PPS 开关开启 / 2.8V 关机 / 50.0°C 温控；55W 的硬前提是已刷入配套 DTBO；无可用 ko 时自动降级为 PPS 4480mV、PPS 封顶 3A、温控 43.0°C）。确认重置？", function () {
+      openModal("恢复默认配置", "将把 menghua_ace5pro.conf 重置为默认参数（一加 Ace 5 Pro 性能档：UFCS 4560mV / PPS 4550mV / 55W PPS 开关开启 / 2.8V 关机 / 50.0°C 温控 / 触控 360Hz；55W 的硬前提是已刷入配套 DTBO；无可用 ko 时自动降级为 PPS 4480mV、PPS 封顶 3A、温控 43.0°C；触控 XML 开关变更需重启生效）。确认重置？", function () {
         enqueueMutation(async function () {
           setBusy(true);
           mutationGen++;
@@ -2449,7 +2628,7 @@
         }
       }
 
-      // 完整跨键预校验（与 pkr110_common.sh:conf_validate_vars 一致）
+      // 完整跨键预校验（与 menghua_ace5pro_common.sh:conf_validate_vars 一致）
       if (vals.ENGAGE_RESUME_TEMP >= vals.ENGAGE_MAX_TEMP) {
         toast("恢复阈值 RESUME_TEMP 必须小于退回阈值 MAX_TEMP");
         return;

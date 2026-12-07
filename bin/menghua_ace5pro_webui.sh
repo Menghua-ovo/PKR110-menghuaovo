@@ -8,23 +8,23 @@ case "$0" in
 esac
 MODDIR=$(cd "$_wdir/.." 2>/dev/null && pwd)
 if [ -z "$MODDIR" ] || [ ! -f "$MODDIR/module.prop" ]; then
-    [ -f /data/adb/modules/pkr110_menghuaovo/module.prop ] && MODDIR=/data/adb/modules/pkr110_menghuaovo
+    [ -f /data/adb/modules/menghua_ace5pro/module.prop ] && MODDIR=/data/adb/modules/menghua_ace5pro
 fi
-[ -n "$MODDIR" ] || MODDIR=/data/adb/modules/pkr110_menghuaovo
+[ -n "$MODDIR" ] || MODDIR=/data/adb/modules/menghua_ace5pro
 
-CONF="$MODDIR/pkr110.conf"
+CONF="$MODDIR/menghua_ace5pro.conf"
 LOGDIR="$MODDIR/logs"
-LOGFILE="$LOGDIR/pkr110.log"
+LOGFILE="$LOGDIR/menghua_ace5pro.log"
 PROP="$MODDIR/module.prop"
 STATEFILE="$LOGDIR/.state"
 THERMALFILE="$LOGDIR/.thermal"
 CSV_CACHE="$LOGDIR/.csv_rows.cache"
 
-if [ ! -f "$MODDIR/lib/pkr110_common.sh" ]; then
-    printf 'RESULT=err\nCODE=missing_common_sh\nERR=missing_common_sh\nDETAIL=%s\n' "$MODDIR/lib/pkr110_common.sh"
+if [ ! -f "$MODDIR/lib/menghua_ace5pro_common.sh" ]; then
+    printf 'RESULT=err\nCODE=missing_common_sh\nERR=missing_common_sh\nDETAIL=%s\n' "$MODDIR/lib/menghua_ace5pro_common.sh"
     exit 1
 fi
-. "$MODDIR/lib/pkr110_common.sh"
+. "$MODDIR/lib/menghua_ace5pro_common.sh"
 
 _webui_lock_held=0
 _webui_lock_dir="$LOGDIR/.conf.lock"
@@ -99,12 +99,12 @@ do_clear_kernel_hooks() {
     return 0
 }
 
-# 严格文件名校验：仅允许 pkr110-run-<数字>.csv 或 pkr110-run-<数字>.csv.gz
+# 严格文件名校验：仅允许 menghua_ace5pro-run-<数字>.csv 或 menghua_ace5pro-run-<数字>.csv.gz
 validate_csv_name() {
     local bn=$1 stem
     case "$bn" in
-        pkr110-run-*.csv)    stem=${bn#pkr110-run-}; stem=${stem%.csv} ;;
-        pkr110-run-*.csv.gz) stem=${bn#pkr110-run-}; stem=${stem%.csv.gz} ;;
+        menghua_ace5pro-run-*.csv)    stem=${bn#menghua_ace5pro-run-}; stem=${stem%.csv} ;;
+        menghua_ace5pro-run-*.csv.gz) stem=${bn#menghua_ace5pro-run-}; stem=${stem%.csv.gz} ;;
         *) return 1 ;;
     esac
     case "$stem" in
@@ -119,14 +119,14 @@ list_csv_files() {
     local limit=${1:-0} mode=${2:-all} f found=0
     set --
     if [ "$mode" = "plain" ]; then
-        for f in "$LOGDIR"/pkr110-run-*.csv; do
+        for f in "$LOGDIR"/menghua_ace5pro-run-*.csv; do
             [ -f "$f" ] || continue
             validate_csv_name "${f##*/}" || continue
             set -- "$@" "$f"
             found=1
         done
     else
-        for f in "$LOGDIR"/pkr110-run-*.csv "$LOGDIR"/pkr110-run-*.csv.gz; do
+        for f in "$LOGDIR"/menghua_ace5pro-run-*.csv "$LOGDIR"/menghua_ace5pro-run-*.csv.gz; do
             [ -f "$f" ] || continue
             validate_csv_name "${f##*/}" || continue
             set -- "$@" "$f"
@@ -152,13 +152,30 @@ parse_puc_stat() {
     is_num "$7" && puc_skipped=$7
 }
 
+# touchHidlTest 是否存在（与 menghua_ace5pro_touch_policy.sh 的查找顺序保持一致）
+touch_bin_present() {
+    command -v touchHidlTest >/dev/null 2>&1 && return 0
+    local p
+    for p in \
+        /odm/bin/touchHidlTest \
+        /vendor/bin/touchHidlTest \
+        /system/bin/touchHidlTest \
+        /system_ext/bin/touchHidlTest \
+        /odm/bin/hidl/touchHidlTest \
+        /vendor/bin/hidl/touchHidlTest
+    do
+        [ -x "$p" ] && return 0
+    done
+    return 1
+}
+
 read_log_phase_flags() {
     term_active=0
     ht_active=0
     [ -f "$LOGFILE" ] || return 0
     local flags
     flags=$(awk '
-        /start pkr110|start cvchg|pkr110 [^ ]* start|STARTUP_CLEANUP|STOP_AND_CLEAR/ { t=0; ht=0 }
+        /start menghua_ace5pro|start cvchg|menghua_ace5pro [^ ]* start|STARTUP_CLEANUP|STOP_AND_CLEAR/ { t=0; ht=0 }
         /HIGH_TEMP_RELEASE|HIGH_TEMP_HOLD|HIGH_TEMP_BOOT_HOLD/ { ht=1 }
         /HIGH_TEMP_RESUME|ENGAGE / { ht=0 }
         /DONE_FULL_RESUME/ { t=0 }
@@ -212,6 +229,7 @@ cmd_status() {
     local ufcs_dis_act=0 ufcs_dis_val=0 vooc_dis_act=0 vooc_dis_val=0 pps_dis_act=0 pps_dis_val=0
     local latest_csv="" csv_info="" last_target=0 last_note="" timer_count=0 ctl_phase="idle" term_active=0 ht_active=0 ht_hold=0 plc_active=0 plc_status=""
     local ko_fb=0 eff_thermal=0 eff_sp=0 eff_pps_sp=0 eff_fv=0
+    local TOUCH_PID=0 touch_avail=0 touch_en=1 touch_rate=360 touch_applied=0 touch_note=""
 
     if [ -f "$PROP" ]; then
         while IFS='=' read -r k v || [ -n "$k" ]; do
@@ -224,7 +242,7 @@ cmd_status() {
 
     find_module_pids "$MODDIR"
 
-    pkr110_loaded && hook_ld=1
+    menghua_ace5pro_loaded && hook_ld=1
     read_val "$PKR110_PARAM_DIR/full_hook"; hook_full=${_rv:-N}
     case "$hook_full" in Y|y|1) hook_full=1 ;; *) hook_full=0 ;; esac
     read_val "$PKR110_PARAM_DIR/ladder_hook"; hook_ladder=${_rv:-N}
@@ -259,6 +277,28 @@ EOF
     # 恢复配置文件原始值用于 CFG_* 表单展示；用户保存时仍以原配置为准
     conf_parse_file "$CONF"
 
+    # 触控状态：优先读取 menghua_ace5pro_touch_policy.sh 写出的 .touch_state
+    touch_en=$TOUCH_ENABLE
+    touch_rate=$TOUCH_RATE
+    if [ -r "$LOGDIR/.touch_state" ]; then
+        local tk tv
+        while IFS='=' read -r tk tv || [ -n "$tk" ]; do
+            case "$tk" in
+                available) case "$tv" in 0|1) touch_avail=$tv ;; esac ;;
+                enabled)   case "$tv" in 0|1) touch_en=$tv ;; esac ;;
+                rate)      case "$tv" in ''|*[!0-9]*) ;; *) touch_rate=$tv ;; esac ;;
+                applied)   case "$tv" in 0|1) touch_applied=$tv ;; esac ;;
+                note)      touch_note=$tv ;;
+            esac
+        done < "$LOGDIR/.touch_state"
+    fi
+    if [ "$touch_avail" = "0" ] && touch_bin_present; then
+        touch_avail=1
+    fi
+    if [ "$TOUCH_PID" = "0" ] && [ "$touch_avail" = "1" ]; then
+        touch_note="loop_not_running"
+    fi
+
     cap_for_proto "$chgtype" "$adp_pw" "$cpa_pw" "$CAP_MAX" "$PPS_CAP_MAX" || true
     dyn_cap=${_proto_cap:-0}
     pps_55w=${PPS_55W_ENABLE:-1}
@@ -272,7 +312,7 @@ EOF
         dyn_cap=${_proto_cap:-0}
     fi
 
-    # 仅在 pkr110.sh 运行中读取运行时状态文件（logs/.state 与 logs/.thermal），避免展示陈旧数据与全量扫描日志/CSV
+    # 仅在 menghua_ace5pro_power_policy.sh 运行中读取运行时状态文件（logs/.state 与 logs/.thermal），避免展示陈旧数据与全量扫描日志/CSV
     if [ "$ZW_PID" != "0" ]; then
         if [ -r "$STATEFILE" ]; then
             st_loaded=1
@@ -321,7 +361,7 @@ EOF
     read_val "$VOT/PPS_DISABLE/force_active"; pps_dis_act=${_rv:-0}
     read_val "$VOT/PPS_DISABLE/force_val"; pps_dis_val=${_rv:-0}
 
-    # 仅在 pkr110.sh 运行中且尚未写出 .state 时，回退扫描最新 CSV 与日志
+    # 仅在 menghua_ace5pro_power_policy.sh 运行中且尚未写出 .state 时，回退扫描最新 CSV 与日志
     if [ "$ZW_PID" != "0" ] && [ "$st_loaded" = "0" ]; then
         latest_csv=$(list_csv_files 1 plain)
         if [ -n "$latest_csv" ] && [ -f "$latest_csv" ]; then
@@ -513,6 +553,14 @@ EOF
     echo "CFG_LADDER_MV_MARGIN=$LADDER_MV_MARGIN"
     echo "CFG_SHUTDOWN_ENABLE=$SHUTDOWN_ENABLE"
     echo "CFG_SHUTDOWN_VOLTAGE=$SHUTDOWN_VOLTAGE"
+    echo "CFG_TOUCH_ENABLE=$TOUCH_ENABLE"
+    echo "CFG_TOUCH_RATE=$TOUCH_RATE"
+    echo "TOUCH_AVAILABLE=$touch_avail"
+    echo "TOUCH_ENABLED=$touch_en"
+    echo "TOUCH_RATE=$touch_rate"
+    echo "TOUCH_APPLIED=$touch_applied"
+    echo "TOUCH_LOOP_PID=$TOUCH_PID"
+    echo "TOUCH_NOTE=${touch_note:-}"
 }
 
 emit_nodes_body() {
@@ -576,7 +624,7 @@ emit_csv_list_body() {
     local f found=0
     local kind bn rows sz mt cache_dirty cache_buf tmp_cache nl
     set --
-    for f in "$LOGDIR"/pkr110-run-*.csv "$LOGDIR"/pkr110-run-*.csv.gz; do
+    for f in "$LOGDIR"/menghua_ace5pro-run-*.csv "$LOGDIR"/menghua_ace5pro-run-*.csv.gz; do
         [ -f "$f" ] || continue
         validate_csv_name "${f##*/}" || continue
         set -- "$@" "$f"
@@ -706,6 +754,7 @@ cmd_set_conf() {
     conf_parse_file "$CONF"
     local old_ufcs=$UFCS_ENABLE old_vooc=$VOOC_ENABLE old_pps=$PPS_ENABLE old_pps55=$PPS_55W_ENABLE
     local old_shutdown_en=$SHUTDOWN_ENABLE old_shutdown_v=$SHUTDOWN_VOLTAGE
+    local old_touch_en=$TOUCH_ENABLE old_touch_rate=$TOUCH_RATE
     local replug=0 deferred_ht=0 term_active=0 ht_active=0 ht_hold=0
     local SVC_PID=0 ZW_PID=0 CW_PID=0
     local arg k v
@@ -743,6 +792,11 @@ cmd_set_conf() {
         return 1
     fi
 
+    # 触控参数变化后立即应用一次，不必等待 2s 循环
+    if [ "$TOUCH_ENABLE" != "$old_touch_en" ] || [ "$TOUCH_RATE" != "$old_touch_rate" ]; then
+        [ -f "$MODDIR/bin/menghua_ace5pro_touch_policy.sh" ] && sh "$MODDIR/bin/menghua_ace5pro_touch_policy.sh" --once >/dev/null 2>&1 || true
+    fi
+
     find_module_pids "$MODDIR"
     [ "$ZW_PID" != "0" ] && read_log_phase_flags
     ht_hold_status && ht_hold=1
@@ -751,7 +805,7 @@ cmd_set_conf() {
         if [ "$ht_hold" = "1" ]; then
             deferred_ht=1
         elif [ "$ZW_PID" = "0" ]; then
-            # 控制器未运行时直接同步协议节点；运行中交由 pkr110.sh 热重载同步以消除 chmod 竞态
+            # 控制器未运行时直接同步协议节点；运行中交由 menghua_ace5pro_power_policy.sh 热重载同步以消除 chmod 竞态
             sync_protocol_disables "$UFCS_ENABLE" "$VOOC_ENABLE" "$PPS_ENABLE"
             deferred_ht=0
         else
@@ -761,7 +815,7 @@ cmd_set_conf() {
         [ "$_rv" = "1" ] && replug=1
     fi
 
-    # 关机电压与充电接管/高温状态无关，保存后立即生效；运行中的 pkr110.sh 也会热重载同值。
+    # 关机电压与充电接管/高温状态无关，保存后立即生效；运行中的 menghua_ace5pro_power_policy.sh 也会热重载同值。
     if [ "$SHUTDOWN_ENABLE" != "$old_shutdown_en" ] || [ "$SHUTDOWN_VOLTAGE" != "$old_shutdown_v" ]; then
         sync_shutdown_voltage "$SHUTDOWN_ENABLE" "$SHUTDOWN_VOLTAGE" || true
     fi
@@ -787,6 +841,7 @@ cmd_reset_conf() {
     fi
     conf_parse_file "$CONF"
     sync_shutdown_voltage "$SHUTDOWN_ENABLE" "$SHUTDOWN_VOLTAGE" || true
+    [ -f "$MODDIR/bin/menghua_ace5pro_touch_policy.sh" ] && sh "$MODDIR/bin/menghua_ace5pro_touch_policy.sh" --once >/dev/null 2>&1 || true
     find_module_pids "$MODDIR"
     [ "$ZW_PID" != "0" ] && read_log_phase_flags
     if ht_hold_status; then
@@ -798,7 +853,7 @@ cmd_reset_conf() {
     else
         deferred_ht=0
     fi
-    # 未接管时同步清零内核钩子；运行中由 pkr110.sh 热重载同步
+    # 未接管时同步清零内核钩子；运行中由 menghua_ace5pro_power_policy.sh 热重载同步
     [ "$ZW_PID" = "0" ] && do_clear_kernel_hooks
     if [ "$old_ufcs" != "1" ] || [ "$old_vooc" != "1" ] || [ "$old_pps" != "1" ]; then
         read_val /sys/class/power_supply/usb/online
@@ -811,6 +866,7 @@ cmd_reset_conf() {
 
 stop_services_only() {
     kill_module_procs all "$MODDIR"
+    [ -f "$MODDIR/bin/menghua_ace5pro_touch_policy.sh" ] && sh "$MODDIR/bin/menghua_ace5pro_touch_policy.sh" --restore >/dev/null 2>&1 || true
     clear_all_forces
     plc_force_buck_clear || true
     sync_shutdown_voltage 0 3100 || true
@@ -859,12 +915,12 @@ cmd_set_hook() {
             ;;
         *) printf 'RESULT=err\nCODE=invalid_arg\nERR=invalid_arg\n'; return 1 ;;
     esac
-    if ! pkr110_loaded; then
-        printf 'RESULT=err\nCODE=pkr110_not_loaded\nERR=pkr110_not_loaded\n'
+    if ! menghua_ace5pro_loaded; then
+        printf 'RESULT=err\nCODE=menghua_ace5pro_not_loaded\nERR=menghua_ace5pro_not_loaded\n'
         return 1
     fi
     if [ "$param" = "full" ] || [ "$param" = "ladder" ] || [ "$param" = "warm" ]; then
-        # 钩子统一由 pkr110.sh 按生命周期自动启用：禁止外部直接写 1（允许写 0 紧急关闭）
+        # 钩子统一由 menghua_ace5pro_power_policy.sh 按生命周期自动启用：禁止外部直接写 1（允许写 0 紧急关闭）
         if [ "$val" = "1" ]; then
             printf 'RESULT=err\nCODE=use_set_conf\nERR=use_set_conf\n'
             return 1
@@ -1077,11 +1133,11 @@ cmd_csv_delete() {
 }
 
 cmd_export() {
-    local kind=$1 arg=$2 src dstdir="/sdcard/Download/PKR110-menghuaovo"
+    local kind=$1 arg=$2 src dstdir="/sdcard/Download/梦华 Ace 5 Pro 工具箱"
     mkdir -p "$dstdir" 2>/dev/null || { printf 'RESULT=err\nCODE=mkdir_failed\nERR=mkdir_failed\n'; return 1; }
     if [ "$kind" = "log" ]; then
         [ -f "$LOGFILE" ] || { printf 'RESULT=err\nCODE=not_found\nERR=not_found\n'; return 1; }
-        local out="$dstdir/pkr110-$(date +%Y%m%d-%H%M%S).log"
+        local out="$dstdir/menghua_ace5pro-$(date +%Y%m%d-%H%M%S).log"
         cp -f "$LOGFILE" "$out" 2>/dev/null || { printf 'RESULT=err\nCODE=copy_failed\nERR=copy_failed\n'; return 1; }
         printf 'RESULT=ok\nPATH=%s\n' "$out"
     elif [ "$kind" = "csv" ]; then

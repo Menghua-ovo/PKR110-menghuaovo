@@ -1,8 +1,8 @@
 #!/system/bin/sh
 # 恒压充电模块公共库 (mksh / POSIX sh, 兼容 Android /system/bin/sh)
-# 用法: caller 先设置 MODDIR，再执行 `. "$MODDIR/lib/pkr110_common.sh"`
+# 用法: caller 先设置 MODDIR，再执行 `. "$MODDIR/lib/menghua_ace5pro_common.sh"`
 
-: "${MODDIR:=/data/adb/modules/pkr110_menghuaovo}"
+: "${MODDIR:=/data/adb/modules/menghua_ace5pro}"
 : "${VOT:=/proc/oplus-votable}"
 : "${BATTDIR:=/sys/devices/virtual/oplus_chg/battery}"
 : "${ADP:=/sys/devices/virtual/oplus_chg/common/adapter_power}"
@@ -46,7 +46,7 @@ is_int() {
 }
 
 # Re-entrant per-process mutex based on atomic mkdir ($MODDIR/logs/.conf.lock) + stale PID reclaim.
-# Serializes conf_update_keys, conf_write_default, clear_all_forces, and sync_protocol_disables across pkr110.sh & pkr110_webui.sh.
+# Serializes conf_update_keys, conf_write_default, clear_all_forces, and sync_protocol_disables across menghua_ace5pro_power_policy.sh & menghua_ace5pro_webui.sh.
 _CONF_LOCK_DEPTH=0
 
 conf_lock_acquire() {
@@ -170,18 +170,18 @@ plc_bypass_active() {
     return 1
 }
 
-pkr110_loaded() {
+menghua_ace5pro_loaded() {
     grep -q '^cvchg ' /proc/modules 2>/dev/null
 }
 
-pkr110_armed() {
+menghua_ace5pro_armed() {
     # LCF kretprobe 已于 v1.7.0 移除；现在"armed"= 模块已加载且钩子参数可写
-    pkr110_loaded || return 1
+    menghua_ace5pro_loaded || return 1
     [ -w "$PKR110_PARAM_DIR/full_hook" ] || [ -w "$PKR110_PARAM_DIR/ladder_hook" ] || [ -w "$PKR110_PARAM_DIR/warm_hook" ] || [ -w "$PKR110_PARAM_DIR/pdo_hook" ]
 }
 
 # 内核钩子是否真正可用：模块已加载 + 参数可写 + 阶梯 kprobe 已注册且未 poison。
-# 一加 Ace 5 Pro 若沿用一加 13 的 pkr110_menghuaovo.ko，可能因 vermagic 或锚点差异不可用；
+# 一加 Ace 5 Pro 若沿用一加 13 的 menghua_ace5pro_power_policy.ko，可能因 vermagic 或锚点差异不可用；
 # 此判定用于自动降级到纯用户态控充，避免 PPS/UFCS 目标电压撞原厂满充/阶梯阈值。
 ko_hooks_usable() {
     # 零 fork 判定：模块卸载后 /sys/module/cvchg 目录即刻消失；参数可写才说明钩子可控。
@@ -748,23 +748,25 @@ conf_set_defaults() {
     VOTABLE_DIV=${DEFAULT_VOTABLE_DIV:-1}
     SHUTDOWN_ENABLE=1
     SHUTDOWN_VOLTAGE=2800
+    TOUCH_ENABLE=1
+    TOUCH_RATE=360
 }
 
-# Assign one supported pkr110.conf key after type validation.
+# Assign one supported menghua_ace5pro.conf key after type validation.
 # On error sets _conf_err_code & _conf_err_detail.
 conf_set_var() {
     local k=$1 v=$2
     _conf_err_code=""
     _conf_err_detail=""
     case "$k" in
-        UFCS_ENABLE|VOOC_ENABLE|PPS_ENABLE|PPS_55W_ENABLE|FULL_HOOK_ENABLE|LADDER_HOOK_ENABLE|SHUTDOWN_ENABLE)
+        UFCS_ENABLE|VOOC_ENABLE|PPS_ENABLE|PPS_55W_ENABLE|FULL_HOOK_ENABLE|LADDER_HOOK_ENABLE|SHUTDOWN_ENABLE|TOUCH_ENABLE)
             case "$v" in
                 0) eval "$k=0"; return 0 ;;
                 1) eval "$k=1"; return 0 ;;
                 *) _conf_err_code=invalid_value; _conf_err_detail=$k; return 1 ;;
             esac
             ;;
-        THERMAL_TARGET|DERATE_FLOOR_MA|SHELL_TEMP_INJECT_VAL|ENGAGE_MAX_TEMP|ENGAGE_RESUME_TEMP|CAP_MAX|PPS_CAP_MAX|SOC_CV_ONLY|VBAT_CV_ONLY|SETPOINT|PPS_SETPOINT|VOLT_MAX|WARN_ZONE|STOP_ZONE|HARD_RED|FAILSAFE|FAILSAFE_HOLD_TICKS|FAILSAFE_RECOVER_MV|FV_TARGET|FULL_HOOK_MAX_TEMP|LADDER_MV_MARGIN|TIMER_RESET_INTERVAL|TIMER_RESET_SOC|TIMER_RESET_MAX|TIMER_RESET_PULSE_MS|TIMER_RESET_VBAT_MARGIN|MAX_REENGAGE|KP|KI|KD|TERM_CURR|TERM_SOC|RAMP_COARSE_MA|RAMP_COARSE_BELOW_PCT|TERM_COUNT|GAUGE_RATE|VOTABLE_DIV|SHUTDOWN_VOLTAGE)
+        THERMAL_TARGET|DERATE_FLOOR_MA|SHELL_TEMP_INJECT_VAL|ENGAGE_MAX_TEMP|ENGAGE_RESUME_TEMP|CAP_MAX|PPS_CAP_MAX|SOC_CV_ONLY|VBAT_CV_ONLY|SETPOINT|PPS_SETPOINT|VOLT_MAX|WARN_ZONE|STOP_ZONE|HARD_RED|FAILSAFE|FAILSAFE_HOLD_TICKS|FAILSAFE_RECOVER_MV|FV_TARGET|FULL_HOOK_MAX_TEMP|LADDER_MV_MARGIN|TIMER_RESET_INTERVAL|TIMER_RESET_SOC|TIMER_RESET_MAX|TIMER_RESET_PULSE_MS|TIMER_RESET_VBAT_MARGIN|MAX_REENGAGE|KP|KI|KD|TERM_CURR|TERM_SOC|RAMP_COARSE_MA|RAMP_COARSE_BELOW_PCT|TERM_COUNT|GAUGE_RATE|VOTABLE_DIV|SHUTDOWN_VOLTAGE|TOUCH_RATE)
             is_num "$v" || { _conf_err_code=invalid_value; _conf_err_detail=$k; return 1; }
             eval "$k=$v"
             return 0
@@ -851,6 +853,8 @@ conf_parse_file() {
 
     case "$SHUTDOWN_ENABLE" in 0|1) ;; *) SHUTDOWN_ENABLE=1 ;; esac
     if [ "$SHUTDOWN_VOLTAGE" -lt 2500 ] || [ "$SHUTDOWN_VOLTAGE" -gt 3000 ]; then SHUTDOWN_VOLTAGE=2800; fi
+    case "$TOUCH_ENABLE" in 0|1) ;; *) TOUCH_ENABLE=1 ;; esac
+    if ! is_num "$TOUCH_RATE" || [ "$TOUCH_RATE" -lt 60 ] || [ "$TOUCH_RATE" -gt 1000 ]; then TOUCH_RATE=360; fi
     if [ "$TERM_COUNT" -lt 1 ] || [ "$TERM_COUNT" -gt 10 ]; then TERM_COUNT=3; fi
     if [ "$GAUGE_RATE" -lt 100 ] || [ "$GAUGE_RATE" -gt 1000 ]; then GAUGE_RATE=1000; fi
     if [ "$VOTABLE_DIV" -lt 1 ] || [ "$VOTABLE_DIV" -gt 10 ]; then VOTABLE_DIV=${DEFAULT_VOTABLE_DIV:-1}; fi
@@ -909,6 +913,13 @@ conf_validate_vars() {
     esac
     if ! is_num "$SHUTDOWN_VOLTAGE" || [ "$SHUTDOWN_VOLTAGE" -lt 2500 ] || [ "$SHUTDOWN_VOLTAGE" -gt 3000 ]; then
         _conf_err_code=invalid_value; _conf_err_detail=SHUTDOWN_VOLTAGE; return 1
+    fi
+    case "$TOUCH_ENABLE" in
+        0|1) ;;
+        *) _conf_err_code=invalid_value; _conf_err_detail=TOUCH_ENABLE; return 1 ;;
+    esac
+    if ! is_num "$TOUCH_RATE" || [ "$TOUCH_RATE" -lt 60 ] || [ "$TOUCH_RATE" -gt 1000 ]; then
+        _conf_err_code=invalid_value; _conf_err_detail=TOUCH_RATE; return 1
     fi
 
     if ! is_num "$THERMAL_TARGET" || [ "$THERMAL_TARGET" -lt 300 ] || [ "$THERMAL_TARGET" -gt 500 ]; then
@@ -1014,12 +1025,12 @@ conf_validate_vars() {
     return 0
 }
 
-# Atomic in-place updater for pkr110.conf: preserves comments, blank lines,
+# Atomic in-place updater for menghua_ace5pro.conf: preserves comments, blank lines,
 # formatting, unknown keys, and untouched keys. Serialized via conf_lock_acquire.
 # Args: "KEY=VAL" sets active line; "!KEY=VAL" comments out line as "# KEY=VAL".
 conf_update_keys() {
     [ $# -gt 0 ] || return 0
-    local dst=${CONF:-$MODDIR/pkr110.conf} src tmp arg payload="" rc=0
+    local dst=${CONF:-$MODDIR/menghua_ace5pro.conf} src tmp arg payload="" rc=0
     conf_lock_acquire || return 1
     src=$dst
     tmp="$dst.tmp.$$"
@@ -1150,13 +1161,13 @@ END {
     return $rc
 }
 
-# Write the canonical default pkr110.conf atomically to [file].
+# Write the canonical default menghua_ace5pro.conf atomically to [file].
 conf_write_default() {
-    local dst=${1:-${CONF:-$MODDIR/pkr110.conf}} tmp rc=0
+    local dst=${1:-${CONF:-$MODDIR/menghua_ace5pro.conf}} tmp rc=0
     conf_lock_acquire || return 1
     tmp="$dst.tmp.$$"
     if ! cat <<'EOF' > "$tmp"; then
-# PKR110-menghuaovo 配置（service.sh 通过 CONF 传给 bin/pkr110.sh）
+# 梦华 Ace 5 Pro 工具箱 配置（service.sh 通过 CONF 传给 bin/menghua_ace5pro_power_policy.sh）
 # 设备：一加 Ace 5 Pro（PKR110 / 2S 双电芯 / 单芯 mV）
 # 作者：酷安@使一颗心免于哀伤_
 # 源码：https://github.com/aapplle/op13-cvchg（原作者 aapplle）
@@ -1195,6 +1206,12 @@ FV_TARGET=4560
 SHUTDOWN_ENABLE=1
 SHUTDOWN_VOLTAGE=2800
 
+# ---- 触控优化 ----
+# 1 = 启用触控采样率写入与游戏增强位；0 = 恢复原厂 120Hz 并关闭增强位。
+# 采样率支持 120/240/360 及 60..1000 自定义；XML 触控配置在开机时挂载，切换开关后需重启生效。
+TOUCH_ENABLE=1
+TOUCH_RATE=360
+
 # ---- 智能温控（闭环）----
 # 目标温度（0.1°C；500=50.0°C；范围 300..500）；无可用 ko 时自动压至 430。
 THERMAL_TARGET=500
@@ -1206,7 +1223,7 @@ THERMAL_TARGET=500
 # CAP_MAX 为 UFCS/全局上限；PPS 另受 PPS_CAP_MAX 与 55W 开关约束。
 CAP_MAX=13700
 
-# ---- 内核钩子（内置 pkr110_menghuaovo.ko，内部模块名仍为 cvchg）----
+# ---- 内核钩子（内置 menghua_ace5pro_power_policy.ko，内部模块名仍为 cvchg）----
 # 仅接管期、非高温、非 failsafe 时置 1；puc_stat 异常时自动关闭并降级。
 FULL_HOOK_ENABLE=1
 FULL_HOOK_MAX_TEMP=500
@@ -1236,23 +1253,25 @@ EOF
     return $rc
 }
 
-# Usage: find_module_pids [moddir] -> sets SVC_PID ZW_PID CW_PID (0 if absent)
+# Usage: find_module_pids [moddir] -> sets SVC_PID ZW_PID CW_PID TOUCH_PID (0 if absent)
 find_module_pids() {
     local md=${1:-$MODDIR} pvals
-    SVC_PID=0; ZW_PID=0; CW_PID=0
+    SVC_PID=0; ZW_PID=0; CW_PID=0; TOUCH_PID=0
     pvals=$( { ps -A -o pid,cmdline 2>/dev/null || ps -A -o pid,args 2>/dev/null; } | awk -v md="$md" '
-        BEGIN { s=0; z=0; c=0 }
+        BEGIN { s=0; z=0; c=0; t=0 }
         index($0, md "/service.sh")                              && s==0 { s=$1 }
-        index($0, md "/bin/pkr110.sh")                            && z==0 { z=$1 }
-        (index($0, md "/bin/pkr110_charger_wait") || $2 == "pkr110_charger_wait") && c==0 { c=$1 }
-        END { printf "%s|%s|%s\n", s, z, c }
+        index($0, md "/bin/menghua_ace5pro_power_policy.sh")                            && z==0 { z=$1 }
+        (index($0, md "/bin/menghua_ace5pro_charger_wait") || $2 == "menghua_ace5pro_charger_wait") && c==0 { c=$1 }
+        index($0, md "/bin/menghua_ace5pro_touch_policy.sh")                      && t==0 { t=$1 }
+        END { printf "%s|%s|%s|%s\n", s, z, c, t }
     ')
-    IFS='|' read -r SVC_PID ZW_PID CW_PID <<EOF
+    IFS='|' read -r SVC_PID ZW_PID CW_PID TOUCH_PID <<EOF
 $pvals
 EOF
     is_num "$SVC_PID" || SVC_PID=0
     is_num "$ZW_PID" || ZW_PID=0
     is_num "$CW_PID" || CW_PID=0
+    is_num "$TOUCH_PID" || TOUCH_PID=0
 }
 
 # Usage: kill_module_procs <all|children> [moddir]
@@ -1262,7 +1281,8 @@ kill_module_procs() {
     for sig in TERM KILL; do
         pids=$( { ps -A -o pid,cmdline 2>/dev/null || ps -A -o pid,args 2>/dev/null; } | awk -v md="$md" -v sc="$scope" -v self="$$" '
             $1 == self { next }
-            index($0, md "/bin/pkr110.sh") || index($0, md "/bin/pkr110_charger_wait") || $2 == "pkr110_charger_wait" { print $1; next }
+            index($0, md "/bin/menghua_ace5pro_power_policy.sh") || index($0, md "/bin/menghua_ace5pro_charger_wait") || $2 == "menghua_ace5pro_charger_wait" { print $1; next }
+            sc == "all" && index($0, md "/bin/menghua_ace5pro_touch_policy.sh") { print $1; next }
             sc == "all" && index($0, md "/service.sh") { print $1 }
         ')
         [ -n "$pids" ] || return 0
@@ -1274,7 +1294,7 @@ kill_module_procs() {
             if [ "$scope" = "children" ]; then
                 [ "$ZW_PID" = "0" ] && [ "$CW_PID" = "0" ] && return 0
             else
-                [ "$SVC_PID" = "0" ] && [ "$ZW_PID" = "0" ] && [ "$CW_PID" = "0" ] && return 0
+                [ "$SVC_PID" = "0" ] && [ "$ZW_PID" = "0" ] && [ "$CW_PID" = "0" ] && [ "$TOUCH_PID" = "0" ] && return 0
             fi
             i=$((i + 1))
             sleep 0.2 2>/dev/null || sleep 1

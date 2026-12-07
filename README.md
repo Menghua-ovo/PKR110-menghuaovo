@@ -1,18 +1,19 @@
-# PKR110-menghuaovo 恒压充电控制模块（一加 Ace 5 Pro / KernelSU & Magisk）
+# 梦华 Ace 5 Pro 工具箱（Menghua Tool for Ace 5 Pro / MHT）
 
-- **当前版本**：`V1.0.0`（`versionCode=10000`，基于上游 `v1.24.5` 适配）
+- **当前版本**：`V1.1.0`（`versionCode=10100`）
 - **适用环境**：一加 Ace 5 Pro（`PKR110` / ColorOS 15–17 / KernelSU & Magisk）
 - **作者**：酷安@使一颗心免于哀伤_
-- **源码与致谢**：本模块基于 [`aapplle/op13-cvchg`](https://github.com/aapplle/op13-cvchg)（原作者 `aapplle`）适配，遵循 GPL-2.0；一加 Ace 5 Pro 适配、55W PPS DTBO 与 V1.0.0 维护由 `酷安@使一颗心免于哀伤_` 完成。
-- **工作原理**：用户态 `/proc/oplus-votable` 恒压与闭环温控控制器 + 轻量辅助模块 `pkr110_menghuaovo.ko`；模块本身不修改系统分区，55W PPS 需额外刷入本机配套 DTBO。
-- **本版重点**：55W PPS（需 DTBO）、性能档 `4560mV`、2.8V 关机截止、原厂高温降流保留。
+- **源码与致谢**：本模块基于 [`aapplle/op13-cvchg`](https://github.com/aapplle/op13-cvchg)（原作者 `aapplle`）适配，遵循 GPL-2.0；一加 Ace 5 Pro 适配、55W PPS DTBO、触控集成与 V1.0.0 → V1.1.0 维护由 `酷安@使一颗心免于哀伤_` 完成。
+- **内置组件**：`power_policy`（恒压充电、55W PPS、2.8V 关机、温控与协议控制）、`charge_monitor`（CSV 充电曲线与历史会话）、`touch_policy`（触控 XML 与采样率）、`webui_config`（KernelSU/Magisk WebUI 配置与状态）。
+- **工作原理**：用户态 `/proc/oplus-votable` 恒压与闭环温控控制器 + 轻量辅助模块 `menghua_ace5pro_power_policy.ko`；模块本身不修改系统分区，55W PPS 需额外刷入本机配套 DTBO。触控 XML 通过 bind mount（失败回退 overlayfs）在开机早期覆盖 `/odm/firmware/tp/24811`。
+- **本版重点**：品牌与模块 ID 升级为 MHT / `menghua_ace5pro`；整合触控采样率优化（120/240/360Hz 与 60–1000Hz 自定义）；保留 55W PPS、性能档 `4560mV`、2.8V 关机截止、智能温控与旁路让渡。
 
 > **一加 Ace 5 Pro 适配说明（必读）**
 > - 本包默认按 Ace 5 Pro 性能档配置：UFCS 目标 `4560mV`、PPS 目标 `4550mV`、`FAILSAFE=4575mV`、`PPS_CAP_MAX=5000mA`、温控目标 `50.0°C`。
 > - **55W PPS**：`PPS_55W_ENABLE=1` 时模块允许 PPS 请求 5000mA（约 55W），并按原厂温度档限流：电池 `<41.0°C` 5000mA、`41.0–42.9°C` 3000mA、`>=43.0°C` 2000mA；关闭开关则硬封顶 3000mA（约 33W）。**55W 的硬前提是已刷入配套 DTBO**（`curr_max_ma=5000`、`pps_ibat_over_*=6400`、`pps_full_normal_*_vbat=4560/4580`）。只刷模块时，5A 请求会被原厂 `pps_ibat_over_*`（4400mA）与 `pps_full_normal_*`（4500/4540mV）提前打断，无法稳定 55W。
-> - `bin/pkr110_menghuaovo.ko` 源自一加 13（`PJZ110`）的 `6.6.118-4k` 构建，已在本机 Ace 5 Pro `6.6.118-android15-8-g9bc34d5b0c79-abogki537459655-4k`（`PKR110_17.0.0.101(CN01)`）实测加载成功，`puc_stat` 的 `kprobe_ok=1`、`poisoned=0`，full/ladder/warm/pdo 四类钩子可用。`service.sh` 闸门为 `6.6.118*`，加载后再以 `puc_stat` 判定；其他内核或探针异常会自动降级为纯用户态控充。
+> - `bin/menghua_ace5pro_power_policy.ko` 源自一加 13（`PJZ110`）的 `6.6.118-4k` 构建，已在本机 Ace 5 Pro `6.6.118-android15-8-g9bc34d5b0c79-abogki537459655-4k`（`PKR110_17.0.0.101(CN01)`）实测加载成功，`puc_stat` 的 `kprobe_ok=1`、`poisoned=0`，full/ladder/warm/pdo 四类钩子可用。`service.sh` 闸门为 `6.6.118*`，加载后再以 `puc_stat` 判定；其他内核或探针异常会自动降级为纯用户态控充。
 > - **2.8V 关机截止**：通过 `/proc/oplus-votable/{GAUGE_SHUTDOWN_VOLTAGE,GAUGE_TERM_VOLTAGE,TARGET_SHUTDOWN_VOLTAGE,TARGET_TERM_VOLTAGE}` 写入 `force_val=2800` + `force_active=1`，覆盖原厂 3.1V 投票；`SHUTDOWN_ENABLE=0`、停服或卸载时自动清除 force 恢复原厂。
-> - 无可用 `pkr110_menghuaovo.ko` 时仍保留纯用户态控充：UFCS/PPS 恒压调流、闭环温控、50°C 高温退回、旁路让渡、协议开关、WebUI 与曲线记录；此时自动关闭 55W、把 PPS 压到 `4480mV/3000mA`、UFCS 压到 `<=4500mV`、温控压到 `43.0°C`，不会阻塞充电或写坏原厂节点。
+> - 无可用 `menghua_ace5pro_power_policy.ko` 时仍保留纯用户态控充：UFCS/PPS 恒压调流、闭环温控、50°C 高温退回、旁路让渡、协议开关、WebUI 与曲线记录；此时自动关闭 55W、把 PPS 压到 `4480mV/3000mA`、UFCS 压到 `<=4500mV`、温控压到 `43.0°C`，不会阻塞充电或写坏原厂节点。
 
 ---
 
@@ -71,6 +72,16 @@
 
 ---
 
+## 触控优化（`touch_policy`）
+
+- **触控 XML**：模块内 `touch/odm/firmware/tp/24811/` 放置 4 个 XML（`sys_edge_touch_config.xml`、`sys_touch_algo_feature_config.xml`、`sys_touch_function_feature_config.xml`、`sys_touch_scene_config.xml`），与已实机验证的触控模块 V1.1.1 同源。`post-fs-data.sh` 在开机早期按 `TOUCH_ENABLE` 逐文件 bind mount 到 `/odm/firmware/tp/24811`；单文件 bind 全部失败时回退 overlayfs 整目录挂载，日志写入 `logs/touch-mount.log`。模块不修改系统分区，卸载或关闭后重启即恢复原厂 XML。
+- **采样率写入**：`bin/menghua_ace5pro_touch_policy.sh` 每 2 秒检查配置并写入 `touchHidlTest` 寄存器：`0 24 0`、`0 25 100`、`0 182 <rate>`、`0 183 1`、`0 184 1`；关闭时恢复 `0 182 120`、`0 183 0`、`0 184 0`。脚本按 `/odm/bin`、`/vendor/bin`、`/system/bin` 等顺序探测绝对路径，避免依赖 PATH 导致写入静默失败。
+- **采样率范围**：WebUI 提供 120/240/360Hz 快捷档与 60–1000Hz 自定义输入；实际可用档位由 S3910 触控固件决定，非标准值可能被固件钳位。
+- **生效时机**：采样率切换后立即写入；触控 XML 的开关变更需重启后生效。关闭 `TOUCH_ENABLE` 会立即恢复 120Hz 并关闭增强位，下次开机跳过 XML 挂载。
+- **与独立触控模块的关系**：安装脚本会读取 `OPlusTouchOptimize_ACE5P/touch.conf` 的 `enabled/rate`，合并到 `TOUCH_ENABLE/TOUCH_RATE`，然后移除独立模块，避免两个服务同时写寄存器。升级自旧 `pkr110_menghuaovo` 时会迁移配置、日志与 CSV。
+
+---
+
 ## 核心行为
 
 1. **协议分工与功率封顶**
@@ -80,7 +91,7 @@
    - **SVOOC（`14`）/ PD（`6`）/ 未知功率**：主控直接旁路交还原厂，不写入 `VOOC_CURR` / `WIRED_FCC` / `WIRED_ICL`。
    - **系统旁路充电（ColorOS PLC）自动让渡**：主控实时监测 `/sys/class/oplus_chg/common/plc`（缺节点时回退检查 `WIRED_CHARGING_DISABLE` 的 `PLC_VOTER`）；一旦检测到系统/游戏助手开启旁路供电（`status=3 enable` 或 `4 wait`），立即释放全部强控 votable（避免 `force_active=1` 覆盖内核 `PLC_VOTER`）、关闭 4 个内核钩子，完整交还原厂；内置 180s Watchdog（`status=5 timeout -> 3`）续期防抖，关闭旁路后连续确证退出即平滑恢复接管。
    - **三协议开关（`UFCS_ENABLE` / `VOOC_ENABLE` / `PPS_ENABLE`）**：对应控制 `{UFCS,VOOC,PPS}_DISABLE` 节点，切换后需**物理重新拔插充电器**生效；三者禁止同时关闭（前后端均拦截，运行期兜底恢复 `PPS_ENABLE=1`）。
-   - **无可用 `pkr110_menghuaovo.ko` 的自动降级**：`load_conf()` 每拍调用 `apply_no_hook_fallback()`；当模块未加载、参数不可写，或 `puc_stat` 的 `kprobe_ok=0/poisoned=1` 时，强制关闭全部内核钩子（`full/ladder/warm/pdo`）与 55W 策略，把 `PPS_SETPOINT` 压到 `4480 mV`、`PPS_CAP_MAX` 回到 `3000 mA`、`SETPOINT` 压到 `<=4500 mV`，并同步收敛 `FV_TARGET/STOP/WARN/VOLT_MAX/HARD_RED/FAILSAFE`；温控目标压到 `<=43.0°C` 以避开原厂 44.0°C WARM 门槛。降级只修改运行期内存变量，不改写 `pkr110.conf`。
+   - **无可用 `menghua_ace5pro_power_policy.ko` 的自动降级**：`load_conf()` 每拍调用 `apply_no_hook_fallback()`；当模块未加载、参数不可写，或 `puc_stat` 的 `kprobe_ok=0/poisoned=1` 时，强制关闭全部内核钩子（`full/ladder/warm/pdo`）与 55W 策略，把 `PPS_SETPOINT` 压到 `4480 mV`、`PPS_CAP_MAX` 回到 `3000 mA`、`SETPOINT` 压到 `<=4500 mV`，并同步收敛 `FV_TARGET/STOP/WARN/VOLT_MAX/HARD_RED/FAILSAFE`；温控目标压到 `<=43.0°C` 以避开原厂 44.0°C WARM 门槛。降级只修改运行期内存变量，不改写 `menghua_ace5pro.conf`。
 
 2. **闭环预测温控与 50°C 高温退回原厂**
    - **临界阻尼速度型 PI 温控（外环）**：以 30s 滑动窗口计算温升速率（预测展示仅正向外推），采用匹配 $I^2 R$ 的电流缩放速度型 PI 律 + 稳态死区（`[target-0.4°C, target+0.1°C]` 锁流）+ 极缓升流（`<= 22 mA/s`）+ **Anti-Windup**（5V/重协商/CV/实测欠流时冻结升流），允许小幅超调后平滑回落并稳在 `THERMAL_TARGET`，消除反复升降流波动。
@@ -94,8 +105,8 @@
    - **`BUS_DROP` 与熔断恢复**：连续低母线电压 `>= 3500ms` 计一次 `BUS_DROP`（低流尾段做隔离避免误判）；重接管保留温控积分 `ith_cur`；达到 `MAX_REENGAGE` 熔断后，若电池降温 `>= 3.0°C`、SOC 上升 `>= 10` 或满 5 分钟自动衰减/复位，不会一次抖动终身熔断。
    - **满充自动复充**：触发 `TERMINATE`（`done_full=1`）后若未拔线且电量跌至 `< TERM_SOC - 5`（默认 `< 95%`），自动解除终止状态恢复接管。
 
-4. **内核辅助 `pkr110_menghuaovo.ko`（Ace 5 Pro 6.6.118 系列实测可用）**
-   - **兼容性与加载闸门**：本包 `bin/pkr110_menghuaovo.ko` 源自一加 13（`PJZ110`）的 `6.6.118-4k` 构建，已在一加 Ace 5 Pro `6.6.118-android15-8-g9bc34d5b0c79-abogki537459655-4k`（`PKR110_17.0.0.101(CN01)`）实测加载成功，`puc_stat=[600 0 1 0 1 888 0 0]`、四类钩子可用。`service.sh` 闸门放宽为 `uname -r` 匹配 `6.6.118*`；加载成功后再由 `ko_hooks_usable()` 检查 `puc_stat` 的 `kprobe_ok=1` 且 `poisoned=0`，任一不满足即自动关闭钩子并降级。其他内核（如 `6.6.89*`）或探针异常不会强行加载。
+4. **内核辅助 `menghua_ace5pro_power_policy.ko`（Ace 5 Pro 6.6.118 系列实测可用）**
+   - **兼容性与加载闸门**：本包 `bin/menghua_ace5pro_power_policy.ko` 源自一加 13（`PJZ110`）的 `6.6.118-4k` 构建，已在一加 Ace 5 Pro `6.6.118-android15-8-g9bc34d5b0c79-abogki537459655-4k`（`PKR110_17.0.0.101(CN01)`）实测加载成功，`puc_stat=[600 0 1 0 1 888 0 0]`、四类钩子可用。`service.sh` 闸门放宽为 `uname -r` 匹配 `6.6.118*`；加载成功后再由 `ko_hooks_usable()` 检查 `puc_stat` 的 `kprobe_ok=1` 且 `poisoned=0`，任一不满足即自动关闭钩子并降级。其他内核（如 `6.6.89*`）或探针异常不会强行加载。
    - **重编建议（仅在需要改 ko 内部名或新增钩子时）**：使用 OnePlusOSS 对应分支的 `android_kernel_common_oneplus_sm8750` + `android_kernel_oneplus_sm8750` 源码，按 `src/build.sh` 的 `KT/EXTRA_SYMVERS` 方式为目标内核重编，并在实机确认 `cat /sys/module/cvchg/parameters/puc_stat` 首字段 `calls` 会增长、`kprobe_ok=1`、`poisoned=0`。当前 4560mV/55W/2.8V 功能均不需要重编 ko。
    - **`vote` kprobe（`full_hook`）**：严格按 `votable->name` 白名单过滤，仅拦截 `PPS_DISABLE` / `PPS_NOT_ALLOW` / `UFCS_DISABLE` / `UFCS_NOT_ALLOW` 下的 `CHG_FULL_VOTER`（`en=0`）、`CHG_FULL_COOL_VOTER` 与 `CHG_FULL_WARM_VOTER`（`en=0, val=0`），防止 44.5°C `WARM` 区间 4130 mV 满充锁死 UFCS。
    - **`puc_strategy_get_data` kprobe（`ladder_hook`）**：通过 `puc2_strategy_register` 自动锚点定位函数与结构偏移，先校验整表再改写末档 `target_vbat`，关钩子或卸载时恢复原值；校验或表满 fail-closed 停写（状态见 `puc_stat`）。
@@ -105,35 +116,38 @@
 
 5. **2.8V 关机截止（不改系统分区）**
    - 原厂 `GAUGE_SHUTDOWN_VOLTAGE` 由 `SPEC_VOTER=3000`、`DEEP_COUNT_VOTER=3100`、`SUPER_ENDURANCE_MODE_VOTER=3100` 投票，实际生效 `3100mV`。模块对 `GAUGE_SHUTDOWN_VOLTAGE`、`GAUGE_TERM_VOLTAGE`、`TARGET_SHUTDOWN_VOLTAGE`、`TARGET_TERM_VOLTAGE` 四个 votable 写入 `force_val=2800` + `force_active=1`，实测 `effective=DEBUG_FORCE_CLIENT type=Max v=2800`，从而把关机/终止门限降到 `2.8V`。
-   - `service.sh` 开机、`pkr110.sh` 热重载与插电时都会调用 `sync_shutdown_voltage()` 重建 force；`SHUTDOWN_ENABLE=0`、停服、卸载时写 `force_active=0`、`force_val=0`，恢复原厂 3.1V 投票。调低关机电压可减少低电量提前关机，但过度放电会加速电池老化，建议不要低于 `2800mV`。
+   - `service.sh` 开机、`menghua_ace5pro_power_policy.sh` 热重载与插电时都会调用 `sync_shutdown_voltage()` 重建 force；`SHUTDOWN_ENABLE=0`、停服、卸载时写 `force_active=0`、`force_val=0`，恢复原厂 3.1V 投票。调低关机电压可减少低电量提前关机，但过度放电会加速电池老化，建议不要低于 `2800mV`。
 
 ---
 
 ## 模块文件结构
 
 ```text
-PKR110-menghuaovo/
-├── module.prop         # 模块元信息（PKR110-menghuaovo / V1.0.0 / versionCode=10000）
-├── customize.sh        # 安装权限设置；覆盖升级保留 pkr110.conf 与 logs/；自动迁移旧 cvchg
-├── service.sh          # 开机自启守护（进程表+锁双防双开、日志轮转、pkr110_charger_wait -> pkr110.sh）
-├── post-fs-data.sh     # 启动早期清理残留实例、强控节点、锁与瞬态状态文件
-├── uninstall.sh        # 停服、清钩子、rmmod cvchg（内核内部名）、释放全部节点与关机电压 force
-├── pkr110.conf         # 主配置文件
+梦华 Ace 5 Pro 工具箱/
+├── module.prop         # 模块元信息（梦华 Ace 5 Pro 工具箱 / V1.1.0 / versionCode=10100）
+├── customize.sh        # 安装权限设置；覆盖升级保留 menghua_ace5pro.conf 与 logs/；迁移旧模块与独立触控模块
+├── service.sh          # 开机自启守护（进程表+锁双防双开、日志轮转、充电主控与触控循环保活）
+├── post-fs-data.sh     # 启动早期清理残留实例/强控节点/锁，并挂载触控 XML
+├── uninstall.sh        # 停服、清钩子、rmmod cvchg（内核内部名）、释放节点与关机电压 force、恢复 120Hz
+├── menghua_ace5pro.conf         # 主配置文件
 ├── README.md           # 本文档
-├── lib/pkr110_common.sh       # 公共库（votable、.conf.lock、关机电压、功率封顶、55W 温度档、配置校验/原子写）
+├── lib/menghua_ace5pro_common.sh       # 公共库（votable、.conf.lock、关机电压、功率封顶、55W 温度档、配置校验/原子写）
 ├── bin/
-│   ├── pkr110_charger_wait    # Netlink uevent 零轮询阻塞监听插电
-│   ├── pkr110_menghuaovo.ko   # 内核辅助模块（内部模块名仍为 cvchg；Ace 5 Pro 6.6.118 系列实测可用）
-│   ├── pkr110.sh              # 主充电控制器（UFCS / PPS / 55W / 2.8V 关机）
-│   └── pkr110_webui.sh        # WebUI 后端 CLI
+│   ├── menghua_ace5pro_charger_wait    # Netlink uevent 零轮询阻塞监听插电
+│   ├── menghua_ace5pro_power_policy.ko   # 内核辅助模块（内部模块名仍为 cvchg；Ace 5 Pro 6.6.118 系列实测可用）
+│   ├── menghua_ace5pro_power_policy.sh              # 主充电控制器（power_policy：UFCS / PPS / 55W / 2.8V 关机）
+│   ├── menghua_ace5pro_touch_policy.sh              # 触控采样率服务（touch_policy：--loop/--once/--restore）
+│   └── menghua_ace5pro_webui.sh        # WebUI 后端 CLI（webui_config）
+├── touch/odm/firmware/tp/24811/         # 4 个触控 XML（开机 bind mount，失败回退 overlayfs）
+├── logs/                                # 运行日志、充电 CSV、触控挂载/状态
 └── webroot/            # MIUIX WebUI（index.html / style.css / app.js）
 ```
 
 ---
 
-## 配置说明（`pkr110.conf`）
+## 配置说明（`menghua_ace5pro.conf`）
 
-通过 WebUI 保存采用**增量写入**（只写入实际变更的键），一般 1–2 秒内由运行中的 `pkr110.sh` 热重载生效；三协议开关需物理重新拔插生效。
+通过 WebUI 保存采用**增量写入**（只写入实际变更的键），一般 1–2 秒内由运行中的 `menghua_ace5pro_power_policy.sh` 热重载生效；三协议开关需物理重新拔插生效。
 
 > 2S 串联电池说明：以下所有电压均为**单芯 mV**，整包功率 = `2 × 单芯电压 × 电池电流`。温度单位统一为 `0.1°C`（WebUI 界面按 `°C` 显示与输入）。
 
@@ -181,35 +195,37 @@ PKR110-menghuaovo/
 
 ## 安装、日志与 WebUI 操作
 
-1. **安装 / 覆盖升级**：在 KernelSU 或 Magisk 管理器中刷入 `PKR110-menghuaovo-V1.0.0.zip` 并重启。覆盖升级自动保留已有 `pkr110.conf` 与 `logs/`（自动清理旧瞬态锁与状态文件）。**若设备上仍有旧 `cvchg` 模块，安装脚本会自动迁移 `cvchg.conf`、历史日志与 CSV 到新目录并移除旧模块，避免双服务。** 55W 另需先刷入配套 DTBO。
+1. **安装 / 覆盖升级**：在 KernelSU 或 Magisk 管理器中刷入 `ace5pro-menghua-tool-V1.1.0.zip` 并重启。覆盖升级自动保留已有 `menghua_ace5pro.conf` 与 `logs/`（自动清理旧瞬态锁与状态文件）。**安装脚本会自动迁移旧 `pkr110_menghuaovo` 与更早 `cvchg` 的配置、日志与 CSV，并移除旧模块；若检测到独立触控模块 `OPlusTouchOptimize_ACE5P`，会先合并其 `touch.conf` 采样率设置再移除，避免双服务。** 55W 另需先刷入配套 DTBO。
 2. **日志与历史记录**：
-   - 运行日志：`/data/adb/modules/pkr110_menghuaovo/logs/pkr110.log`（超过 512KB 自动轮转，固定保留 3 份：`pkr110.log`、`.1`、`.2`）。
-   - 会话记录：`logs/pkr110-run-<epoch>.csv`（历史会话自动压缩为 `.csv.gz` 并**永久保留**，不会自动删除；可在 WebUI 总览卡片、会话列表或详情弹窗中手动删除，正在写入的当前会话受保护禁止误删）。
+   - 运行日志：`/data/adb/modules/menghua_ace5pro/logs/menghua_ace5pro.log`（超过 512KB 自动轮转，固定保留 3 份：`menghua_ace5pro.log`、`.1`、`.2`）。
+   - 会话记录：`logs/menghua_ace5pro-run-<epoch>.csv`（历史会话自动压缩为 `.csv.gz` 并**永久保留**，不会自动删除；可在 WebUI 总览卡片、会话列表或详情弹窗中手动删除，正在写入的当前会话受保护禁止误删）。
 3. **WebUI 安全约束**：
    - 充电接管运行期间，诊断/操作区的「仅清强控节点/MMI」按钮会自动灰置并拦截，避免与运行中的控制器打架；如需立即恢复原厂，请点击「停用并释放节点」。
    - 卸载模块时 `uninstall.sh` 会自动停止全部后台进程、清零内核钩子、`rmmod cvchg`（内核内部名）、释放全部投票节点，并清除四个关机电压节点的 force。
 4. **刷入后实机验证（Ace 5 Pro 必做）**：
-   - `uname -r` 应为 `6.6.118*`；`logs/pkr110.log` 应出现 `insmod cvchg rc=0` 与 `KO_HOOKS_OK`，`cat /sys/module/cvchg/parameters/puc_stat` 应为 `calls patched kprobe_ok=1 poisoned=0 ...`。
+   - `uname -r` 应为 `6.6.118*`；`logs/menghua_ace5pro.log` 应出现 `insmod cvchg rc=0` 与 `KO_HOOKS_OK`，`cat /sys/module/cvchg/parameters/puc_stat` 应为 `calls patched kprobe_ok=1 poisoned=0 ...`。
    - 若内核不是 `6.6.118*` 或 `puc_stat` 异常，日志会出现 `KO_SKIP`/`KO_UNAVAILABLE`/`KO_HOOKS_DEGRADED`，模块自动降级为 `PPS 4480mV / UFCS <=4500mV / 温控 <=43.0°C`，不影响正常充电。
    - 关机电压：`adb shell "su -c 'cat /proc/oplus-votable/GAUGE_SHUTDOWN_VOLTAGE/effective'"` 应显示 `DEBUG_FORCE_CLIENT ... v=2800`；关闭 `SHUTDOWN_ENABLE` 后应恢复原厂 `3100` 投票。
+   - 触控：`cat /data/adb/modules/menghua_ace5pro/logs/.touch_state` 应显示 `available=1 enabled=1 rate=360 applied=1`；`/odm/bin/touchHidlTest -c ro 0 182` 应返回配置采样率（如 `360`）；`grep 24811 /proc/mounts` 应看到 bind mount 或 overlay。关闭 `TOUCH_ENABLE` 后应恢复 `120`，且下次开机不再挂载 XML。
    - PPS 55W：先在 WebUI 开启「55W PPS 策略」，使用支持 5A PPS PDO 的充电器，在电池 `<41°C`、SOC 较低时观察 `PPS_CURR/effective` 与 `LAST_TARGET_MA` 应接近 `5000`，日志出现 `CAP proto=8 ... pps_cap=5000 pps_55w=1`，且 `dmesg` 中 `normal_current=5000`、`pps_ibat_over_oplus/third=6400`、`pps_full_normal_*_vbat=4560/4580`。若未刷 DTBO，5A 请求会被 `PPS_ERR_IBAT_OVER` 或原厂 4500/4540mV 满充判据打断，无法稳定 55W。
    - 55W 关闭时：`PPS_55W_ENABLE=0` 后日志 `CAP ... pps_cap=3000 pps_55w=0`，实际请求上限回落到 3000mA。
-   - WebUI 总览应显示 `PKR110-menghuaovo`、版本 `V1.0.0`，并正确显示钩子/关机电压/协议状态。
+   - WebUI 总览应显示 `梦华 Ace 5 Pro 工具箱`、版本 `V1.1.0`，并正确显示钩子/关机电压/协议/触控状态。
 
 ---
 
 ## 近期版本演进
 
-- **`V1.0.0`（`versionCode=10000`，PKR110-menghuaovo 首个发布版）**：① 显示名、WebUI、README、安装提示统一为 `PKR110-menghuaovo`，作者 `酷安@使一颗心免于哀伤_`，模块 ID/路径改为 `pkr110_menghuaovo`，并自动迁移旧 `cvchg` 配置与历史记录；② 实机验证 55W PPS：配套 DTBO 将 `curr_max_ma/pps_strategy_normal_current` 提至 `5000`、`pps_ibat_over_*` 提至 `6400`、`pps_full_normal_*_vbat` 同步 `4560/4580`，模块新增 `PPS_55W_ENABLE` 开关并叠加原厂 41/43°C 温度档；③ 默认包络 `SETPOINT=4560mV`、`PPS_SETPOINT=4550mV`、`FAILSAFE=4575mV`、`THERMAL_TARGET=50.0°C`；④ 2.8V 关机/终止电压改为 WebUI 明确开关，固定 `2800mV`；⑤ 删除壳温注入、Timer Reset 参数、旁路强制 Buck 与无关进阶项，清理旧文案与路径；⑥ WebUI 修正 `PPS_CAP_MAX` 上限为 5000，新增 55W 状态徽标与 `PPS_CAP_EFF` 显示。
+- **`V1.1.0`（`versionCode=10100`，MHT 品牌与触控整合版）**：① 仓库更名为 `ace5pro-menghua-tool`，模块 ID 改为 `menghua_ace5pro`，显示名统一为「梦华 Ace 5 Pro 工具箱（Menghua Tool for Ace 5 Pro / MHT）」；② 内部脚本、配置、日志、CSV、锁文件、状态文件与 WebUI 品牌/路径全部改为 `menghua_ace5pro_*`；③ 集成 `touch_policy`：4 个触控 XML 开机 bind mount（失败回退 overlayfs）、采样率 120/240/360Hz 与 60–1000Hz 自定义、WebUI 触控卡片与状态；④ 安装脚本迁移旧 `pkr110_menghuaovo`/`cvchg` 配置与历史记录，并合并/移除独立触控模块；⑤ 保留 55W PPS、4560mV 性能档、2.8V 关机、智能温控与旁路让渡。
+- **`V1.0.0`（`versionCode=10000`，`PKR110-menghuaovo` 首个发布版）**：① 显示名、WebUI、README、安装提示统一为 `PKR110-menghuaovo`，作者 `酷安@使一颗心免于哀伤_`，模块 ID/路径为 `pkr110_menghuaovo`，并自动迁移旧 `cvchg` 配置与历史记录；② 实机验证 55W PPS：配套 DTBO 将 `curr_max_ma/pps_strategy_normal_current` 提至 `5000`、`pps_ibat_over_*` 提至 `6400`、`pps_full_normal_*_vbat` 同步 `4560/4580`，模块新增 `PPS_55W_ENABLE` 开关并叠加原厂 41/43°C 温度档；③ 默认包络 `SETPOINT=4560mV`、`PPS_SETPOINT=4550mV`、`FAILSAFE=4575mV`、`THERMAL_TARGET=50.0°C`；④ 2.8V 关机/终止电压改为 WebUI 明确开关，固定 `2800mV`；⑤ 删除壳温注入、Timer Reset 参数、旁路强制 Buck 与无关进阶项；⑥ WebUI 修正 `PPS_CAP_MAX` 上限为 5000，新增 55W 状态徽标与 `PPS_CAP_EFF` 显示。
 
-- **`v1.24.5-a5p1`（`versionCode=91`，一加 Ace 5 Pro 适配）**：① 设备标识/安装提示/WebUI 切换为 `PKR110`；② 默认电压与电流包络改为 Ace 5 Pro 保守档（`SETPOINT/PPS_SETPOINT=4480mV`、`FAILSAFE=4500mV`、`PPS_CAP_MAX=4000`、`FV_TARGET=4480`、`VBAT_CV_ONLY=4480`）；③ 新增 `ko_hooks_usable()`/`apply_no_hook_fallback()`：`pkr110_menghuaovo.ko` 未加载、参数不可写或 `puc_stat` 探针失败时自动关闭全部内核钩子（full/ladder/warm/pdo）、把 PPS 压到 4480mV、UFCS 压到 <=4500mV、温控压到 43.0°C；④ `service.sh` 增加 `uname -r` 加载闸门并记录 `KO_SKIP`/`KO_UNAVAILABLE`/`KO_HOOKS_DEGRADED`；⑤ WebUI 新增 `KO_FALLBACK`/`EFF_*` 状态与降级横幅，钩子开关在降级时置灰；⑥ 保留 4560mV 性能档（需本机重编并验证 ko 后手动启用）。
-- **`v1.24.5`（`versionCode=90`）**：① 修复 `clear_all_forces()` 与 `set_disable_node()` 盲写 `0 > force_active` 触发内核 `votable_force_active_write` 40+ 次冗余回调风暴的缺陷（改为先读后写脏检查幂等，干净节点零写入、零回调）；② `pkr110.sh` 启动期预检 `plc_bypass_active`，插电时已开启旁路直接进入 `plc_hold=1` 不再闪烁 `WARM_HOOK`/`SHELL_INJECT`；③ 新增可选配置 `BYPASS_FORCE_BUCK`（默认 `0`）及 WebUI「系统旁路供电增强」开关卡片，跨 C15–C17 提前同步 `/proc/oplus-votable/PLC_FORCE_BUCK`（仅在系统旁路入口 `oplus_plc_protocol_enable` 读取、不影响正常快充），解决第三方 UFCS/PPS 在 ≤95% 电量下被原厂拉入 CP 策略继续慢充不归零的问题。
-- **`v1.24.4`（`versionCode=89`）**：修复 UFCS / PPS 接管期强锁 `UFCS_CURR` / `PPS_CURR`（`force_active=1`）覆盖内核 `PLC_VOTER` 导致 ColorOS 系统自带/游戏助手旁路充电失效的问题——① `lib/pkr110_common.sh` 新增零 fork `/sys/class/oplus_chg/common/plc` 读取与 `WIRED_CHARGING_DISABLE/PLC_VOTER` 回退检测，并优化 `mmi_restore()` 仅在非 `1` 时写入以减少冗余内核 `MmiChgInfo` 上报；② `pkr110.sh` 在 `FAILSAFE` / 高温保护之后、钩子同步与 `ENGAGE` / `TIMER_RESET` / `BUS_DROP` 之前新增 `plc_hold` 旁路让渡状态机（检测到 `status=3/4` 立即释放全部强控节点/钩子/壳温注入交还原厂，兼容 180s Watchdog `status=5 -> 3` 续期防抖，退出旁路后平滑恢复接管）；③ WebUI（`pkr110_webui.sh` / `app.js`）补齐 `bypass` 状态徽标、钩子让渡提示与横幅通知。
+- **`v1.24.5-a5p1`（`versionCode=91`，一加 Ace 5 Pro 适配）**：① 设备标识/安装提示/WebUI 切换为 `PKR110`；② 默认电压与电流包络改为 Ace 5 Pro 保守档（`SETPOINT/PPS_SETPOINT=4480mV`、`FAILSAFE=4500mV`、`PPS_CAP_MAX=4000`、`FV_TARGET=4480`、`VBAT_CV_ONLY=4480`）；③ 新增 `ko_hooks_usable()`/`apply_no_hook_fallback()`：`menghua_ace5pro_power_policy.ko` 未加载、参数不可写或 `puc_stat` 探针失败时自动关闭全部内核钩子（full/ladder/warm/pdo）、把 PPS 压到 4480mV、UFCS 压到 <=4500mV、温控压到 43.0°C；④ `service.sh` 增加 `uname -r` 加载闸门并记录 `KO_SKIP`/`KO_UNAVAILABLE`/`KO_HOOKS_DEGRADED`；⑤ WebUI 新增 `KO_FALLBACK`/`EFF_*` 状态与降级横幅，钩子开关在降级时置灰；⑥ 保留 4560mV 性能档（需本机重编并验证 ko 后手动启用）。
+- **`v1.24.5`（`versionCode=90`）**：① 修复 `clear_all_forces()` 与 `set_disable_node()` 盲写 `0 > force_active` 触发内核 `votable_force_active_write` 40+ 次冗余回调风暴的缺陷（改为先读后写脏检查幂等，干净节点零写入、零回调）；② `menghua_ace5pro_power_policy.sh` 启动期预检 `plc_bypass_active`，插电时已开启旁路直接进入 `plc_hold=1` 不再闪烁 `WARM_HOOK`/`SHELL_INJECT`；③ 新增可选配置 `BYPASS_FORCE_BUCK`（默认 `0`）及 WebUI「系统旁路供电增强」开关卡片，跨 C15–C17 提前同步 `/proc/oplus-votable/PLC_FORCE_BUCK`（仅在系统旁路入口 `oplus_plc_protocol_enable` 读取、不影响正常快充），解决第三方 UFCS/PPS 在 ≤95% 电量下被原厂拉入 CP 策略继续慢充不归零的问题。
+- **`v1.24.4`（`versionCode=89`）**：修复 UFCS / PPS 接管期强锁 `UFCS_CURR` / `PPS_CURR`（`force_active=1`）覆盖内核 `PLC_VOTER` 导致 ColorOS 系统自带/游戏助手旁路充电失效的问题——① `lib/menghua_ace5pro_common.sh` 新增零 fork `/sys/class/oplus_chg/common/plc` 读取与 `WIRED_CHARGING_DISABLE/PLC_VOTER` 回退检测，并优化 `mmi_restore()` 仅在非 `1` 时写入以减少冗余内核 `MmiChgInfo` 上报；② `menghua_ace5pro_power_policy.sh` 在 `FAILSAFE` / 高温保护之后、钩子同步与 `ENGAGE` / `TIMER_RESET` / `BUS_DROP` 之前新增 `plc_hold` 旁路让渡状态机（检测到 `status=3/4` 立即释放全部强控节点/钩子/壳温注入交还原厂，兼容 180s Watchdog `status=5 -> 3` 续期防抖，退出旁路后平滑恢复接管）；③ WebUI（`menghua_ace5pro_webui.sh` / `app.js`）补齐 `bypass` 状态徽标、钩子让渡提示与横幅通知。
 - **`v1.24.3`（`versionCode=88`）**：新增跨 C15–C17 零硬编码 `pdo_hook`（UFCS ADSP `ufcs_power_ready` 超时竞态自愈）与用户态 50 mA 量化去重；修复多 `service.sh` 并发实例互相清票导致掉 5V；新增可选 `shell_back` 壳温注入开关与 WebUI 控制卡片。
 - **`v1.24.2`（`versionCode=87`）**：基于 `oplus_chg_v2.ko` 反汇编与控制闭环独立审计完成 5 项深层加固——① 修复 5s 慢刷模式及正常 1s 刷新下 `KD` 负导数按短 `dt_ms` 放大 5 倍压死 `coarse_step=150` 以及 `gauge_stale` 与内核 `±200 mA` 调压死区互锁的缺陷（按真实 `gauge_dt_ms` 计算斜率、死区内放行受包络约束的小步细调、慢刷低压包络收紧至 `+300 mA` 并前置停升区预刹车优先级）；② 修复三方 PPS `FAILSAFE` 首拍直降 `910 mA` 触发内核 `now_curr != target_curr` 门控阻塞 `-100 mV` 快降长达 3.5s 的问题（改为首拍/新鲜帧相对实测电流逐级降 `600 mA`，1s 内追平解锁快降且避免高 SOC 砸死 910mA）；③ 极端过压零延迟瞬锁阈值收紧至 `min(FAILSAFE+25, 4610)`（默认 `4600 mV`，对齐一加 13 原厂 `sw/hw_vbat=4600/4610`）；④ 阶梯末档 `LADDER_MV` 增加 `<= FAILSAFE-5` 钳位（默认 UFCS 回归 `4570 mV` 对齐原厂零冗余改写、PPS 维持 `4565 mV`）；⑤ 电量计新鲜度追踪移除 `g_vbus_mv` 判据免疫 VBUS ADC 独立抖动，并封堵 `FAILSAFE` 锁存期 `PROTO_LOST` 误清 `CHG_DISABLE` 的边缘漏洞。
 - **`v1.24.1`（`versionCode=86`）**：根治三方 PPS（如倍思 100W 小冰充、酷态科 10u 等）高 SOC / 低温下误触发 `FAILSAFE` 过压锁存问题——新增电量计新鲜度与刷新周期追踪（冻读期禁粗调、5s 退化自动边沿重触发 `GAUGE_UPDATE` 并在无法提速时切入保守钳流模式）；针对内核三方 PPS `±40 mV` 步进与 `±200 mA` 死区加入跟流包络上限、高 SOC 温和起步及停升区快冲预刹车，`EMERG`/`HARD_RED` 先锚定 `min(target, ibat)` 再降流；修复 `FAILSAFE` 0.2s 读同帧旧值 3 次瞬间误锁存 Bug（改为有效新采样 + 时间窗计数，首拍直降跨过 `-100 mV` 快降阈值，极端过压 `>= FAILSAFE+45 mV` 仍瞬锁）及 `FAILSAFE recover` 5V 期盲拉状态漏洞；三方 PPS 默认 `PPS_SETPOINT` 调至 `4550 mV`、`LADDER_MV_MARGIN` 调至 `15 mV` 并前移 PPS 减速区（`-55 / -20 mV`）。
-- **`v1.24.0`（`versionCode=85`）**：`pkr110_menghuaovo.ko` 新增跨 C15–C17 运行期 WARM 温区改写 `warm_hook`（UFCS/PPS 固定 `44.0 → 50.0°C`，四重指纹校验、保留 `51°C+` 原厂过温强杀、关钩子/卸载原子恢复），根治 44.5°C `SWITCH_TEMP_RANGE` 与 43°C `BATT_TEMP_VOTER` 锁死 5V；温控外环升级为临界阻尼速度型 PI + 非对称死区 + 电流缩放 + Anti-Windup，允许小幅超调后平滑稳在目标温；`TIMER_RESET` 升级为按需适配器降档检测 + 温控/电流收益准入；移除 `watchdog.sh` 实现未充电 100% 零轮询；WebUI 补齐 `warm_hook` 状态与 `LADDER_MV_MARGIN` 调参、修复 360dp 顶栏折行与 SOH/容量截断并清理冗余状态字段。
-- **`v1.23.0-auditfix`（`versionCode=84`）**：全仓审计与双轮复核修复——重构 45s 滑动窗预测温控（根治 26 秒砍半过冲）；`TIMER_RESET` 撤票 + 临时禁 VOOC + 遇 SVOOC 立即退出消除 22 秒挂票；拆除 `RE-ENGAGE` 温控清零炸弹与熔断恢复死代码；`done_full` 改为相对滞回 `TERM_SOC - 5` 自动复充；移除死键 `FULL_HOOK_MV`；`pkr110_menghuaovo.ko` 改用零外部符号 `local_irq_save` + acquire/release 自旋锁、消除 TOCTOU、`vote_pre` 加白名单并统一清 `en=0`、宏隔离 `ufcs_probe`；内核钩子统一收口至 `pkr110.sh` 接管期并热同步；`service.sh`/`watchdog.sh` 加锁防竞态、秒起且支持 `pkr110.log` 512KB 3 份轮转；WebUI 支持增量保存、运行期禁清节点、永久保留 CSV + 行数缓存 + 手动删除，修复 Votable 节点卡片排版溢出。
+- **`v1.24.0`（`versionCode=85`）**：`menghua_ace5pro_power_policy.ko` 新增跨 C15–C17 运行期 WARM 温区改写 `warm_hook`（UFCS/PPS 固定 `44.0 → 50.0°C`，四重指纹校验、保留 `51°C+` 原厂过温强杀、关钩子/卸载原子恢复），根治 44.5°C `SWITCH_TEMP_RANGE` 与 43°C `BATT_TEMP_VOTER` 锁死 5V；温控外环升级为临界阻尼速度型 PI + 非对称死区 + 电流缩放 + Anti-Windup，允许小幅超调后平滑稳在目标温；`TIMER_RESET` 升级为按需适配器降档检测 + 温控/电流收益准入；移除 `watchdog.sh` 实现未充电 100% 零轮询；WebUI 补齐 `warm_hook` 状态与 `LADDER_MV_MARGIN` 调参、修复 360dp 顶栏折行与 SOH/容量截断并清理冗余状态字段。
+- **`v1.23.0-auditfix`（`versionCode=84`）**：全仓审计与双轮复核修复——重构 45s 滑动窗预测温控（根治 26 秒砍半过冲）；`TIMER_RESET` 撤票 + 临时禁 VOOC + 遇 SVOOC 立即退出消除 22 秒挂票；拆除 `RE-ENGAGE` 温控清零炸弹与熔断恢复死代码；`done_full` 改为相对滞回 `TERM_SOC - 5` 自动复充；移除死键 `FULL_HOOK_MV`；`menghua_ace5pro_power_policy.ko` 改用零外部符号 `local_irq_save` + acquire/release 自旋锁、消除 TOCTOU、`vote_pre` 加白名单并统一清 `en=0`、宏隔离 `ufcs_probe`；内核钩子统一收口至 `menghua_ace5pro_power_policy.sh` 接管期并热同步；`service.sh`/`watchdog.sh` 加锁防竞态、秒起且支持 `menghua_ace5pro.log` 512KB 3 份轮转；WebUI 支持增量保存、运行期禁清节点、永久保留 CSV + 行数缓存 + 手动删除，修复 Votable 节点卡片排版溢出。
 - **`v1.22.1–v1.22.6`**：修复 `mksh` 32 位算术下 `now_ms()` 溢出，改用 `/proc/uptime` 差值时间门；加入 `BUS_DROP` 防抖与 `DROP_RESET/DECAY` 雏形；源码与产物目录彻底分离。
 - **`v1.9.0–v1.15.x`**：移除三点折线与 `TEMP_PRESET`/`UFCS_CAP_100W`，转向闭环温控与 `CAP_MAX` 统一封顶；清理前端残留。
-- **`v1.5.0–v1.6.3`**：引入 `pkr110_menghuaovo.ko` 的 `vote` 与 `puc_strategy_get_data` 双 kprobe 及 `puc2_strategy_register` 跨版本锚点自定位；引入 `RAMP_COARSE_MA` 起始粗调爬升；移除无效的 APDO 自适应学习。
+- **`v1.5.0–v1.6.3`**：引入 `menghua_ace5pro_power_policy.ko` 的 `vote` 与 `puc_strategy_get_data` 双 kprobe 及 `puc2_strategy_register` 跨版本锚点自定位；引入 `RAMP_COARSE_MA` 起始粗调爬升；移除无效的 APDO 自适应学习。

@@ -1,6 +1,6 @@
 #!/system/bin/sh
 # =============================================================================
-# pkr110.sh V1.0.0 — PKR110-menghuaovo / 一加 Ace 5 Pro (PKR110) 多协议用户态恒压控制器
+# menghua_ace5pro_power_policy.sh V1.1.0 — 梦华 Ace 5 Pro 工具箱 / 一加 Ace 5 Pro (PKR110) 多协议用户态恒压控制器
 #   - 接管协议：UFCS(15) / PPS(8) 恒压控流 + 滑动窗口闭环温控；SVOOC(14) 旁路交还原厂。
 #   - 55W PPS：硬前提为配套 DTBO（curr_max_ma=5000、pps_ibat_over_*=6400、
 #     pps_full_normal_*_vbat=4560/4580）。PPS_55W_ENABLE=1 时模块允许 5000mA，
@@ -17,7 +17,7 @@
 #     受全局 CAP_MAX(默认 13700, 500..13700) 与 PPS 运行期上限（5000/3000/2000）约束。
 #   - 2S 电池阈值均为单芯值（整包功率 = 2 * 单芯）：UFCS 目标 SETPOINT(4560mV)，
 #     PPS 目标 PPS_SETPOINT(4550mV；关闭阶梯钩子时 <=4490mV)，FAILSAFE=4575mV。
-#   - 无可用 pkr110_menghuaovo.ko 时自动降级：关闭全部内核钩子与 55W，PPS<=4480/3000，UFCS<=4500，温控<=43.0℃。
+#   - 无可用 menghua_ace5pro_power_policy.ko 时自动降级：关闭全部内核钩子与 55W，PPS<=4480/3000，UFCS<=4500，温控<=43.0℃。
 #   - 温控模型：外环滑动窗口预测温度控制电流上限（默认目标 THERMAL_TARGET=500=50.0℃）；
 #     >=ENGAGE_MAX_TEMP(500=50.0℃) 释放全部节点并置 $HT_HOLD_FILE 交还原厂，降至 <=48.0℃ 恢复。
 #   - 内核钩子：仅 ENGAGE 接管期、非高温、非 failsafe 且协议 8/15 时按配置置 1，其余态一律清 0。
@@ -27,37 +27,37 @@ DRY_RUN=$DRY_RUN
 VOTABLE_DIV=$VOTABLE_DIV
 [ -n "$VOTABLE_DIV" ] || VOTABLE_DIV=1
 DEFAULT_VOTABLE_DIV=$VOTABLE_DIV
-if [ -z "$MODDIR" ] || [ ! -f "$MODDIR/lib/pkr110_common.sh" ]; then
+if [ -z "$MODDIR" ] || [ ! -f "$MODDIR/lib/menghua_ace5pro_common.sh" ]; then
     case "$0" in
         */*) _zdir=${0%/*} ;;
         *)   _zdir=. ;;
     esac
     _zdir=$(cd "$_zdir" 2>/dev/null && pwd)
-    if [ -f "$_zdir/../lib/pkr110_common.sh" ]; then
+    if [ -f "$_zdir/../lib/menghua_ace5pro_common.sh" ]; then
         MODDIR=$(cd "$_zdir/.." 2>/dev/null && pwd)
-    elif [ -f /data/adb/modules/pkr110_menghuaovo/lib/pkr110_common.sh ]; then
-        MODDIR=/data/adb/modules/pkr110_menghuaovo
+    elif [ -f /data/adb/modules/menghua_ace5pro/lib/menghua_ace5pro_common.sh ]; then
+        MODDIR=/data/adb/modules/menghua_ace5pro
     fi
 fi
-if [ -n "$MODDIR" ] && [ -f "$MODDIR/lib/pkr110_common.sh" ]; then
-    . "$MODDIR/lib/pkr110_common.sh"
+if [ -n "$MODDIR" ] && [ -f "$MODDIR/lib/menghua_ace5pro_common.sh" ]; then
+    . "$MODDIR/lib/menghua_ace5pro_common.sh"
 else
-    echo "FATAL: missing lib/pkr110_common.sh (MODDIR=$MODDIR)" >&2
+    echo "FATAL: missing lib/menghua_ace5pro_common.sh (MODDIR=$MODDIR)" >&2
     exit 1
 fi
 if [ -z "$CONF" ]; then
-    if [ -n "$MODDIR" ] && [ -f "$MODDIR/pkr110.conf" ]; then
-        CONF="$MODDIR/pkr110.conf"
+    if [ -n "$MODDIR" ] && [ -f "$MODDIR/menghua_ace5pro.conf" ]; then
+        CONF="$MODDIR/menghua_ace5pro.conf"
     else
-        CONF=/data/local/tmp/pkr110.conf
+        CONF=/data/local/tmp/menghua_ace5pro.conf
     fi
 fi
 LOG_DIR=$LOG_DIR
 [ -n "$LOG_DIR" ] || LOG_DIR=/data/local/tmp
 mkdir -p "$LOG_DIR" "$MODDIR/logs" 2>/dev/null
-LOGCSV=$LOG_DIR/pkr110-run-$(date +%s).csv
+LOGCSV=$LOG_DIR/menghua_ace5pro-run-$(date +%s).csv
 INTEGRAL_CLAMP=200
-# 粗调段参数 RAMP_COARSE_MA / RAMP_COARSE_BELOW_PCT 由 pkr110.conf 提供（见 pkr110_common.sh）
+# 粗调段参数 RAMP_COARSE_MA / RAMP_COARSE_BELOW_PCT 由 menghua_ace5pro.conf 提供（见 menghua_ace5pro_common.sh）
 MAX_STEP_EMERG_PCT=8
 
 # ---- 运行期状态变量（全部显式初始化）----
@@ -228,7 +228,7 @@ log() { echo "[$(date +%H:%M:%S)] $*"; }
 # 要点：① 抢锁失败时不得直接 rm 掉对方的锁（对方可能刚 mkdir 还没写 pid）
 #       ② 抢到后必须回读确认 pid == $$，否则说明被另一个实例覆盖，主动退出
 #       ③ 锁的释放统一由 cleanup() 负责（trap 只注册一次）
-LOCKD="$MODDIR/logs/.pkr110.lock"
+LOCKD="$MODDIR/logs/.menghua_ace5pro.lock"
 if ! mkdir "$LOCKD" 2>/dev/null; then
     _lp=""
     for _li in 1 2 3 4; do
@@ -237,11 +237,11 @@ if ! mkdir "$LOCKD" 2>/dev/null; then
         sleep 0.3
     done
     if [ -n "$_lp" ] && kill -0 "$_lp" 2>/dev/null; then
-        if tr '\0' ' ' < "/proc/$_lp/cmdline" 2>/dev/null | grep -q 'pkr110.sh'; then
+        if tr '\0' ' ' < "/proc/$_lp/cmdline" 2>/dev/null | grep -q 'menghua_ace5pro_power_policy.sh'; then
             log "ALREADY_RUNNING pid=$_lp, exit"
             exit 42
         fi
-        log "STALE_LOCK pid=$_lp alive but not pkr110.sh (pid reused) -> reclaim"
+        log "STALE_LOCK pid=$_lp alive but not menghua_ace5pro_power_policy.sh (pid reused) -> reclaim"
     elif [ -n "$_lp" ]; then
         log "STALE_LOCK pid=$_lp dead -> reclaim"
     fi
@@ -261,7 +261,7 @@ csv() { echo "$*" >> "$LOGCSV"; }
 
 # 关段自动压缩：把已关闭的历史会话压成 .gz；绝不压当前正在写的文件
 if command -v gzip >/dev/null 2>&1; then
-    for _old in "$LOG_DIR"/pkr110-run-*.csv; do
+    for _old in "$LOG_DIR"/menghua_ace5pro-run-*.csv; do
         [ -f "$_old" ] || continue
         [ "$_old" = "$LOGCSV" ] && continue
         gzip -9 "$_old" 2>/dev/null || true
@@ -1352,7 +1352,7 @@ load_conf() {
     if apply_no_hook_fallback; then
         ko_hooks_degraded=1
         if [ "$ko_fb_logged" = "0" ]; then
-            log "KO_FALLBACK ace5pro: no usable pkr110_menghuaovo.ko -> userspace-only (hooks off pps_55w=0 thermal=$THERMAL_TARGET setpoint=$SETPOINT pps_sp=$PPS_SETPOINT fv=$FV_TARGET failsafe=$FAILSAFE)"
+            log "KO_FALLBACK ace5pro: no usable menghua_ace5pro_power_policy.ko -> userspace-only (hooks off pps_55w=0 thermal=$THERMAL_TARGET setpoint=$SETPOINT pps_sp=$PPS_SETPOINT fv=$FV_TARGET failsafe=$FAILSAFE)"
             ko_fb_logged=1
         fi
     else
@@ -1374,9 +1374,9 @@ if ! check_nodes; then
     log "NODE_CHECK failed -> exit"
     exit 1
 fi
-_ko_armed=0; pkr110_armed && _ko_armed=1
+_ko_armed=0; menghua_ace5pro_armed && _ko_armed=1
 _ko_ok=0; ko_hooks_usable && _ko_ok=1
-log "pkr110 V1.0.0 start DRY_RUN=$DRY_RUN ko_armed=$_ko_armed ko_hooks=$_ko_ok thermal_tgt=$THERMAL_TARGET floor=$DERATE_FLOOR_MA setpoint=$SETPOINT pps_sp=$PPS_SETPOINT fv=$FV_TARGET red=$HARD_RED failsafe=$FAILSAFE hold=$FAILSAFE_HOLD_TICKS max_temp=$ENGAGE_MAX_TEMP resume_temp=$ENGAGE_RESUME_TEMP cv_soc=$SOC_CV_ONLY cv_vbat=$VBAT_CV_ONLY ufcs=$UFCS_ENABLE vooc=$VOOC_ENABLE pps=$PPS_ENABLE pps_55w=$PPS_55W_ENABLE pps_cap=$PPS_CAP_MAX shutdown=$SHUTDOWN_ENABLE/$SHUTDOWN_VOLTAGE ladder=$LADDER_HOOK_ENABLE/+${LADDER_MV_MARGIN}mv full_hook=$FULL_HOOK_ENABLE cap_max=$CAP_MAX div=$VOTABLE_DIV"
+log "menghua_ace5pro V1.1.0 start DRY_RUN=$DRY_RUN ko_armed=$_ko_armed ko_hooks=$_ko_ok thermal_tgt=$THERMAL_TARGET floor=$DERATE_FLOOR_MA setpoint=$SETPOINT pps_sp=$PPS_SETPOINT fv=$FV_TARGET red=$HARD_RED failsafe=$FAILSAFE hold=$FAILSAFE_HOLD_TICKS max_temp=$ENGAGE_MAX_TEMP resume_temp=$ENGAGE_RESUME_TEMP cv_soc=$SOC_CV_ONLY cv_vbat=$VBAT_CV_ONLY ufcs=$UFCS_ENABLE vooc=$VOOC_ENABLE pps=$PPS_ENABLE pps_55w=$PPS_55W_ENABLE pps_cap=$PPS_CAP_MAX shutdown=$SHUTDOWN_ENABLE/$SHUTDOWN_VOLTAGE ladder=$LADDER_HOOK_ENABLE/+${LADDER_MV_MARGIN}mv full_hook=$FULL_HOOK_ENABLE cap_max=$CAP_MAX div=$VOTABLE_DIV"
 echo "epoch,soc,vbat_mv,ibat_ma,temp01,vbus_mv,chgtype,target_ma,note" > "$LOGCSV"
 csv "$(date +%s.%N),init,,,,,,,,start"
 _init_temp=""

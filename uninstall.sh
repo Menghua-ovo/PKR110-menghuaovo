@@ -4,7 +4,7 @@ case "$0" in
     *)   _udir=. ;;
 esac
 MODDIR=$(cd "$_udir" 2>/dev/null && pwd)
-[ -n "$MODDIR" ] || MODDIR=/data/adb/modules/pkr110_menghuaovo
+[ -n "$MODDIR" ] || MODDIR=/data/adb/modules/menghua_ace5pro
 
 un_clear_hooks() {
     if command -v clear_kernel_hooks >/dev/null 2>&1; then
@@ -39,9 +39,10 @@ un_rmmod_cvchg() {
     return 0
 }
 
-if [ -f "$MODDIR/lib/pkr110_common.sh" ]; then
-    . "$MODDIR/lib/pkr110_common.sh"
+if [ -f "$MODDIR/lib/menghua_ace5pro_common.sh" ]; then
+    . "$MODDIR/lib/menghua_ace5pro_common.sh"
     kill_module_procs all "$MODDIR"
+    [ -f "$MODDIR/bin/menghua_ace5pro_touch_policy.sh" ] && sh "$MODDIR/bin/menghua_ace5pro_touch_policy.sh" --restore >/dev/null 2>&1 || true
     un_clear_hooks
     un_rmmod_cvchg || true
     clear_all_forces
@@ -51,14 +52,16 @@ if [ -f "$MODDIR/lib/pkr110_common.sh" ]; then
 else
     pids=$( { ps -A -o pid,cmdline 2>/dev/null || ps -A -o pid,args 2>/dev/null; } | awk -v md="$MODDIR" '
         index($0, md "/service.sh") ||
-        index($0, md "/bin/pkr110_charger_wait") || $2 == "pkr110_charger_wait" ||
-        index($0, md "/bin/pkr110.sh") { print $1 }
+        index($0, md "/bin/menghua_ace5pro_charger_wait") || $2 == "menghua_ace5pro_charger_wait" ||
+        index($0, md "/bin/menghua_ace5pro_touch_policy.sh") ||
+        index($0, md "/bin/menghua_ace5pro_power_policy.sh") { print $1 }
     ')
     if [ -n "$pids" ]; then
         kill $pids 2>/dev/null
         sleep 1
         kill -9 $pids 2>/dev/null
     fi
+    [ -f "$MODDIR/bin/menghua_ace5pro_touch_policy.sh" ] && sh "$MODDIR/bin/menghua_ace5pro_touch_policy.sh" --restore >/dev/null 2>&1 || true
     un_clear_hooks
     un_rmmod_cvchg || true
     VOT_NODES="UFCS_CURR PPS_CURR COOL_DOWN FV_MAX GAUGE_UPDATE UFCS_DISABLE VOOC_DISABLE PPS_DISABLE CHG_DISABLE GAUGE_SHUTDOWN_VOLTAGE GAUGE_TERM_VOLTAGE TARGET_SHUTDOWN_VOLTAGE TARGET_TERM_VOLTAGE"
@@ -80,11 +83,12 @@ else
     rm -f "$HT_HOLD_FILE" "$MODDIR/logs/.ht_hold" 2>/dev/null
 fi
 
-rm -rf "$MODDIR/logs/.pkr110.lock" \
+rm -rf "$MODDIR/logs/.menghua_ace5pro.lock" \
        "$MODDIR/logs/.service.lock" \
        "$MODDIR/logs/.conf.lock" 2>/dev/null || true
 rm -f "$MODDIR/logs/.thermal" \
       "$MODDIR/logs/.state" \
+      "$MODDIR/logs/.touch_state" \
       "$MODDIR/logs/.shell_inject" \
       "$MODDIR/logs/.thermal.tmp."* \
       "$MODDIR/logs/.state.tmp."* 2>/dev/null || true

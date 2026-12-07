@@ -1,6 +1,6 @@
-id=pkr110_menghuaovo
-name=PKR110-menghuaovo
-version=V1.0.0
-versionCode=10000
+id=menghua_ace5pro
+name=梦华 Ace 5 Pro 工具箱
+version=V1.1.0
+versionCode=10100
 author=酷安@使一颗心免于哀伤_
-description=一加 Ace 5 Pro (PKR110) 恒压充电、55W PPS、2.8V 关机与智能温控；55W 需先刷入配套 DTBO（已重签，无需禁用 AVB）；源码来自 aapplle/op13-cvchg，原作者 aapplle
+description=梦华 Ace 5 Pro 工具箱（MHT）：power_policy 恒压充电/55W PPS/2.8V 关机，charge_monitor 充电监控，touch_policy 触控采样率优化，webui_config WebUI 配置与监控；55W 需配套 DTBO

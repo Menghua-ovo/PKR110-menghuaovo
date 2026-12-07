@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
-  <title>PKR110-menghuaovo · 恒压充电模块</title>
+  <title>梦华 Ace 5 Pro 工具箱（MHT）</title>
   <!-- 首帧底色防白闪：早于外部样式表声明亮/暗背景 -->
   <style>
     html { height: 100%; background: #f7f7f7; }
@@ -13,7 +13,7 @@
     body { margin: 0; height: 100%; overflow: hidden; }
   </style>
   <link rel="stylesheet" href="https://mui.kernelsu.org/internal/insets.css">
-  <link rel="stylesheet" href="style.css?v=39">
+  <link rel="stylesheet" href="style.css?v=42">
 </head>
 <body>
   <div class="busybar" id="busyBar" hidden><span></span></div>
@@ -28,8 +28,8 @@
           </svg>
         </div>
         <div class="title-wrap">
-          <h1>PKR110-menghuaovo</h1>
-          <p class="subtitle">一加 Ace 5 Pro · PKR110 <span class="dot">·</span> <span id="verText">—</span></p>
+          <h1>梦华 Ace 5 Pro 工具箱</h1>
+          <p class="subtitle">Menghua Tool for Ace 5 Pro · MHT <span class="dot">·</span> PKR110 <span class="dot">·</span> <span id="verText">—</span></p>
         </div>
       </div>
       <div class="topbar-actions">
@@ -64,7 +64,7 @@
       <section class="miuix-card hero-card">
         <div class="hero-top">
           <div class="hero-metric">
-            <span class="hero-kicker" id="heroKicker">2S 实时包功率</span>
+            <span class="hero-kicker" id="heroKicker">charge_monitor · 2S 实时包功率</span>
             <div class="hero-num-line">
               <span class="hero-num" id="heroPower">0.0</span>
               <span class="hero-unit">W</span>
@@ -145,7 +145,7 @@
         <div class="card-head">
           <div>
             <h2>充电会话曲线</h2>
-            <p>全部历史充电会话的趋势预览、导出与手动删除管理</p>
+            <p>charge_monitor · 全部历史充电会话的趋势预览、导出与手动删除管理</p>
           </div>
           <div class="head-btns">
             <button class="text-btn danger" id="deleteCsvBtn" type="button">删除</button>
@@ -210,7 +210,7 @@
         <div class="card-head">
           <div>
             <h2>协议与 55W PPS</h2>
-            <p>协议开关变更需重新拔插生效；55W 还要求先刷入本机配套 DTBO</p>
+            <p>power_policy · 协议开关变更需重新拔插生效；55W 还要求先刷入本机配套 DTBO</p>
           </div>
         </div>
 
@@ -256,6 +256,45 @@
             <span id="pps55wHint">开启后模块在 PPS 下允许 5000mA（约 55W），并按原厂温度档限流：&lt;41°C 5A / 41–42.9°C 3A / ≥43°C 2A。必须先刷入配套 55W DTBO；关闭则模块把 PPS 封顶 3000mA（约 33W）</span>
           </div>
           <button class="miuix-switch" id="pps55wSwitch" type="button" role="switch" aria-checked="true"><span></span></button>
+        </div>
+      </section>
+
+      <section class="miuix-card" id="touchCard">
+        <div class="card-head">
+          <div>
+            <h2>触控采样率优化</h2>
+            <p>touch_policy · 采样率通过 touchHidlTest 写入；触控 XML 在开机时挂载，开关变更后重启生效</p>
+          </div>
+          <span class="badge" id="touchPill">—</span>
+        </div>
+
+        <div class="miuix-row">
+          <div class="row-text">
+            <div class="row-title-line">
+              <b>启用触控优化 (TOUCH_ENABLE)</b>
+              <small class="node-pill" id="touchNodePill">—</small>
+            </div>
+            <span>开启后写入采样率与游戏增强位；关闭时恢复原厂 120Hz 并关闭增强位。XML 触控参数在下次开机时按开关状态挂载。</span>
+          </div>
+          <button class="miuix-switch" id="touchSwitch" type="button" role="switch" aria-checked="true"><span></span></button>
+        </div>
+
+        <div class="touch-rate-block">
+          <div class="touch-rate-label">
+            <span>触控采样率</span>
+            <small id="touchRateCurrent">—</small>
+          </div>
+          <div class="touch-rate-group" id="touchRateGroup" role="group" aria-label="触控采样率">
+            <button type="button" class="chip-btn" data-touch-rate="120">120Hz</button>
+            <button type="button" class="chip-btn" data-touch-rate="240">240Hz</button>
+            <button type="button" class="chip-btn" data-touch-rate="360">360Hz</button>
+            <button type="button" class="chip-btn" data-touch-rate="custom">自定义</button>
+          </div>
+          <div class="touch-custom-row" id="touchCustomRow" hidden>
+            <input id="inTouchRate" type="number" inputmode="numeric" min="60" max="1000" step="1" placeholder="60–1000">
+            <button class="miuix-btn primary small" id="touchRateApplyBtn" type="button">应用</button>
+          </div>
+          <p class="touch-tip" id="touchTip">120/240/360Hz 可直接切换；自定义范围 60–1000Hz，实际可用档位由触控固件决定。</p>
         </div>
       </section>
 
@@ -437,7 +476,7 @@
         <div class="card-head">
           <div>
             <h2>高压与过压保护阈值</h2>
-            <p>默认性能档包络（UFCS 4560mV / PPS 4550mV / Failsafe 4575mV）；无可用 pkr110_menghuaovo.ko 时运行期自动压至 PPS 4480mV / Failsafe 4500mV 安全包络，解锁后可修改</p>
+            <p>默认性能档包络（UFCS 4560mV / PPS 4550mV / Failsafe 4575mV）；无可用 menghua_ace5pro_power_policy.ko 时运行期自动压至 PPS 4480mV / Failsafe 4500mV 安全包络，解锁后可修改</p>
           </div>
           <button class="miuix-switch" id="unlockHvSwitch" type="button" role="switch" aria-checked="false" aria-label="解锁高压参数"><span></span></button>
         </div>
@@ -489,7 +528,7 @@
         <div class="card-head">
           <div>
             <h2>2.8V 关机 / 终止电压</h2>
-            <p>开启后把原厂 3100mV 关机门限覆盖为 2800mV（单芯）；关闭即恢复原厂 3.1V。service 与 pkr110.sh 会在插电/热重载/重启后自动维持，卸载时自动清理 force。</p>
+            <p>开启后把原厂 3100mV 关机门限覆盖为 2800mV（单芯）；关闭即恢复原厂 3.1V。service 与 menghua_ace5pro_power_policy.sh 会在插电/热重载/重启后自动维持，卸载时自动清理 force。</p>
           </div>
         </div>
         <div class="miuix-row compact">
@@ -512,13 +551,13 @@
         <div class="card-head">
           <div>
             <h2>进程与内核钩子</h2>
-            <p>运行守护与 kprobe 拦截计数</p>
+            <p>webui_config · 运行守护与 kprobe 拦截计数</p>
           </div>
         </div>
         <div class="kv-grid">
           <div class="kv-cell"><span>service.sh PID</span><b id="pidSvc">—</b></div>
-          <div class="kv-cell"><span>pkr110.sh PID</span><b id="pidZw">—</b></div>
-          <div class="kv-cell"><span>pkr110_charger_wait PID</span><b id="pidCw">—</b></div>
+          <div class="kv-cell"><span>menghua_ace5pro_power_policy.sh PID</span><b id="pidZw">—</b></div>
+          <div class="kv-cell"><span>menghua_ace5pro_charger_wait PID</span><b id="pidCw">—</b></div>
           <div class="kv-cell"><span>电池 SOH / 容量</span><b id="battSoh">—</b></div>
           <div class="kv-cell"><span>WARM 温区 (44→50°C)</span><b id="warmState">—</b></div>
           <div class="kv-cell"><span>满充票拦截 (full)</span><b id="fullHookState">—</b></div>
@@ -544,7 +583,7 @@
         <div class="card-head">
           <div>
             <h2>运行日志</h2>
-            <p>pkr110.log</p>
+            <p>charge_monitor · menghua_ace5pro.log</p>
           </div>
           <div class="head-btns">
             <button class="text-btn" id="exportLogBtn" type="button">导出</button>
@@ -678,6 +717,6 @@
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="app.js?v=49"></script>
+  <script src="app.js?v=52"></script>
 </body>
 </html>
