@@ -8,8 +8,8 @@
   var CSV_NAME_RE = /^menghua_ace5pro-run-[0-9]{1,20}\.csv(\.gz)?$/;
   var UI_STYLE_KEY = "mht_ui_style";
   var UI_THEME_KEY = "mht_theme";
-  var UI_STYLE_LABELS = { miuix: "MIUIX", material: "Material 3", coloros: "流体设计" };
-  var UI_STYLE_ORDER = ["miuix", "material", "coloros"];
+  var UI_STYLE_LABELS = { miuix: "MIUIX", material: "Material 3" };
+  var UI_STYLE_ORDER = ["miuix", "material"];
   var ACCENT_KEY = "mht_accent";
   var ACCENT_DEFAULT = "#3482ff";
 
@@ -2797,7 +2797,7 @@
   }
 
   // ---- 强调色 ----
-  // 三种风格共用同一强调色偏好，写入 CSS 变量 --mx-primary 系列。
+  // 双风格共用同一强调色偏好，写入 CSS 变量 --mx-primary 系列。
   function isHexColor(v) {
     return typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v);
   }

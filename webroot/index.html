@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="zh-CN" data-ui-style="miuix">
 <head>
   <meta charset="utf-8">
@@ -16,7 +16,7 @@
     (function () {
       try {
         var s = localStorage.getItem("mht_ui_style");
-        if (s === "material" || s === "miuix" || s === "coloros") {
+        if (s === "material" || s === "miuix") {
           document.documentElement.setAttribute("data-ui-style", s);
         }
         var t = localStorage.getItem("mht_theme");
@@ -27,9 +27,8 @@
     })();
   </script>
   <link rel="stylesheet" href="https://mui.kernelsu.org/internal/insets.css">
-  <link rel="stylesheet" href="style.css?v=74">
-  <link rel="stylesheet" href="material.css?v=74">
-  <link rel="stylesheet" href="coloros.css?v=74">
+  <link rel="stylesheet" href="style.css?v=75">
+  <link rel="stylesheet" href="material.css?v=75">
 </head>
 <body>
   <div class="busybar" id="busyBar" hidden><span></span></div>
@@ -804,18 +803,17 @@
         <div class="setting-block">
           <div class="setting-label">
             <b>界面风格</b>
-            <small>MIUIX、Material 3 与 ColorOS 流体设计可随时切换</small>
+            <small>MIUIX 与 Material 3 可随时切换</small>
           </div>
           <div class="style-segmented" id="uiStyleGroup" role="group" aria-label="界面风格">
             <button type="button" class="style-seg-btn active" data-ui-style="miuix" aria-pressed="true">MIUIX</button>
             <button type="button" class="style-seg-btn" data-ui-style="material" aria-pressed="false">Material 3</button>
-            <button type="button" class="style-seg-btn" data-ui-style="coloros" aria-pressed="false">流体设计</button>
           </div>
         </div>
         <div class="setting-block">
           <div class="setting-label">
             <b>强调色</b>
-            <small>三种风格同时生效，偏好保存在本机</small>
+            <small>双风格同时生效，偏好保存在本机</small>
           </div>
           <div class="accent-swatches" id="accentPresets" role="group" aria-label="强调色预设">
             <button type="button" class="accent-swatch" data-accent="#3482ff" style="--sw:#3482ff" title="默认蓝" aria-label="默认蓝"></button>
@@ -1052,6 +1050,6 @@
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="app.js?v=74"></script>
+  <script src="app.js?v=75"></script>
 </body>
 </html>
