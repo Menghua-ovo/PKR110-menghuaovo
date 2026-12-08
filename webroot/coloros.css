@@ -1013,12 +1013,6 @@ html[data-ui-style="coloros"] .mx-select:focus {
 }
 
 /* ---------- 关于 ---------- */
-html[data-ui-style="coloros"] .about-logo {
-  border-radius: 20px;
-  background: var(--co-primary-grad);
-  box-shadow: var(--co-shadow-hero);
-}
-
 html[data-ui-style="coloros"] .about-link {
   border-radius: 999px;
   background: var(--co-surface-2);

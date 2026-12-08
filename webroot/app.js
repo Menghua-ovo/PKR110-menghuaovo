@@ -2516,11 +2516,6 @@
     } catch (e) {}
   }
 
-  function getThemeMode() {
-    var t = document.documentElement.getAttribute("data-theme");
-    return t === "light" || t === "dark" ? t : "auto";
-  }
-
   function applyThemeMode(mode, notify) {
     var next = (mode === "light" || mode === "dark") ? mode : "auto";
     if (next === "auto") document.documentElement.removeAttribute("data-theme");
@@ -2604,13 +2599,6 @@
     var c = hexToRgb(hex);
     var lum = (0.299 * c.r + 0.587 * c.g + 0.114 * c.b) / 255;
     return lum > 0.62 ? "#16181d" : "#ffffff";
-  }
-
-  function shadeHex(hex, factor) {
-    var c = hexToRgb(hex);
-    function clamp(v) { return Math.max(0, Math.min(255, Math.round(v))); }
-    return "#" + [clamp(c.r * factor), clamp(c.g * factor), clamp(c.b * factor)]
-      .map(function (v) { return ("0" + v.toString(16)).slice(-2); }).join("");
   }
 
   function applyAccent(hex, notify) {
