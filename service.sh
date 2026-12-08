@@ -91,6 +91,27 @@ touch_loop_ensure() {
     return 0
 }
 
+# ZRAM 开机一次性应用：仅在 ZRAM_ENABLE=1 时按配置重建 zram0。
+# 容量/算法已匹配且 swap 在用时不会重复重建，避免每次开机无谓停用 swap。
+zram_boot_apply() {
+    local rc=0
+    conf_parse_file "$MODDIR/menghua_ace5pro.conf"
+    [ "$ZRAM_ENABLE" = "1" ] || return 0
+    zram_apply_from_conf
+    rc=$?
+    if [ "$rc" = "0" ]; then
+        echo "[$(log_ts)] ZRAM_APPLIED size=${_zram_applied_mb:-0}MB algo=${_zram_applied_algo:-NA}" >> "$LOG"
+        if [ -n "${_zram_applied_algo:-}" ] && [ "$_zram_applied_algo" != "$ZRAM_ALGO" ]; then
+            echo "[$(log_ts)] ZRAM_ALGO_FALLBACK configured=$ZRAM_ALGO applied=$_zram_applied_algo" >> "$LOG"
+            ZRAM_ALGO=$_zram_applied_algo
+            conf_update_keys "ZRAM_ALGO=$ZRAM_ALGO" >/dev/null 2>&1 || true
+        fi
+    else
+        echo "[$(log_ts)] ZRAM_APPLY_FAILED rc=$rc configured=${ZRAM_SIZE_MB}MB/${ZRAM_ALGO}" >> "$LOG"
+    fi
+    return 0
+}
+
 service_lock_acquire() {
     local opid="" try=0 w=0
     if service_other_instance_running; then
@@ -275,6 +296,9 @@ fi
 
 # 触控优化与充电控制解耦：开机完成后拉起一次，之后主循环负责保活
 touch_loop_ensure
+
+# ZRAM 接管：开机完成后按配置应用一次；失败只记日志，不影响充电服务
+zram_boot_apply
 
 # 内置 menghua_ace5pro_power_policy.ko 源自一加13 ColorOS16 6.6.118-4k 构建，已在一加 Ace 5 Pro
 # 6.6.118 系列内核（含 17.0.0.101）实测可加载，四类钩子均可用。

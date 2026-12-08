@@ -1,12 +1,12 @@
-# 梦华 Ace 5 Pro 工具箱（Menghua Tool for Ace 5 Pro / MHT）
+﻿# 梦华 Ace 5 Pro 工具箱（Menghua Tool for Ace 5 Pro / MHT）
 
-- **当前版本**：`V1.1.0`（`versionCode=10100`）
+- **当前版本**：`V2.0.0`（`versionCode=20000`）
 - **适用环境**：一加 Ace 5 Pro（`PKR110` / ColorOS 15–17 / KernelSU & Magisk）
 - **作者**：酷安@使一颗心免于哀伤_
-- **源码与致谢**：本模块基于 [`aapplle/op13-cvchg`](https://github.com/aapplle/op13-cvchg)（原作者 `aapplle`）适配，遵循 GPL-2.0；一加 Ace 5 Pro 适配、55W PPS DTBO、触控集成与 V1.0.0 → V1.1.0 维护由 `酷安@使一颗心免于哀伤_` 完成。
-- **内置组件**：`power_policy`（恒压充电、55W PPS、2.8V 关机、温控与协议控制）、`charge_monitor`（CSV 充电曲线与历史会话）、`touch_policy`（触控 XML 与采样率）、`webui_config`（KernelSU/Magisk WebUI 配置与状态）。
+- **源码与致谢**：本模块基于 [`aapplle/op13-cvchg`](https://github.com/aapplle/op13-cvchg)（原作者 `aapplle`）适配，遵循 GPL-2.0；一加 Ace 5 Pro 适配、55W PPS DTBO、触控集成与 V1.0.0 → V2.0.0 维护由 `酷安@使一颗心免于哀伤_` 完成。
+- **内置组件**：`power_policy`（恒压充电、55W PPS、2.8V 关机、温控与协议控制）、`charge_monitor`（CSV 充电曲线与历史会话）、`touch_policy`（触控 XML 与采样率）、`media_volume`（媒体音量总阶数）、`zram`（内存压缩接管）、`webui_config`（KernelSU/Magisk WebUI 配置与状态）。
 - **工作原理**：用户态 `/proc/oplus-votable` 恒压与闭环温控控制器 + 轻量辅助模块 `menghua_ace5pro_power_policy.ko`；模块本身不修改系统分区，55W PPS 需额外刷入本机配套 DTBO。触控 XML 通过 bind mount（失败回退 overlayfs）在开机早期覆盖 `/odm/firmware/tp/24811`。
-- **本版重点**：品牌与模块 ID 升级为 MHT / `menghua_ace5pro`；整合触控采样率优化（120/240/360Hz 与 60–1000Hz 自定义）；保留 55W PPS、性能档 `4560mV`、2.8V 关机截止、智能温控与旁路让渡。
+- **本版重点**：全新四页 WebUI（状态 / 配置 / 诊断 / 设置）；三套界面风格（MIUIX、Material 3、ColorOS 流体设计）各含亮暗双版本，风格与亮暗独立调节；自定义强调色；新增媒体音量总阶数与 ZRAM 内存压缩配置。
 
 > **一加 Ace 5 Pro 适配说明（必读）**
 > - 本包默认按 Ace 5 Pro 性能档配置：UFCS 目标 `4560mV`、PPS 目标 `4550mV`、`FAILSAFE=4575mV`、`PPS_CAP_MAX=5000mA`、温控目标 `50.0°C`。
@@ -82,6 +82,38 @@
 
 ---
 
+## 媒体音量总阶数（`media_volume`）
+
+- **作用**：覆盖系统媒体音量总档位数，可按 15 / 30 / 50 档快捷选择，或自定义 5–100 档。
+- **实现方式**：写入模块 `system.prop` 的 `ro.config.media_vol_steps`，属性值 = **总档位 − 1**（例如 30 档 → `29`）。该属性是只读属性，运行期 `setprop` 无效，**修改后必须重启生效**。
+- **不覆盖选项**：`MEDIA_VOLUME_STEPS=0` 表示不覆盖系统默认值，此时不生成 `system.prop`，完全沿用原厂档位。
+- **兼容性**：KernelSU 与 Magisk 均支持 `system.prop` 机制，无需运行期 `setprop`。
+- **卸载行为**：卸载脚本会删除模块 `system.prop` 并尝试 `resetprop --delete ro.config.media_vol_steps`，重启后回到系统默认档位。
+
+---
+
+## ZRAM 内存压缩（`zram`）
+
+- **作用**：接管 `/sys/block/zram0`，按配置设置压缩算法与容量，替换系统默认 ZRAM 策略。
+- **默认关闭**：`ZRAM_ENABLE=0` 时不触碰 zram0，完全沿用系统行为；开启后在**开机时应用一次**（`service.sh` 的 `zram_boot_apply`），WebUI 改配置后也会立即应用。
+- **压缩算法自动检测**：可选算法从本机内核的 `/sys/block/zram0/comp_algorithm` 实时读取（本机实测支持 `lzo lzo-rle lz4 zstd lz4k zstdn zstdn_o`），不写死列表；若配置的算法在本机不可用，自动回退到本机支持项并把实际算法写回配置。
+- **容量**：预设 10 / 12 / 16 / 20 / 24 GB，支持自定义，校验范围 256–32768 MB。
+- **应用顺序**：`swapoff` → 写 `reset=1` → `mem_limit=0` → 写 `comp_algorithm` → 写 `disksize` → `mkswap` → `swapon` → 重启 `lmkd`（与 EasyZRAM 参考实现一致）。
+- **卸载行为**：卸载脚本会停用 zram0 的 swap 并 `reset`，重启后由系统按自身默认参数重建，不会残留非默认容量或算法。
+
+---
+
+## WebUI 界面（`webui_config`）
+
+- **四页导航**：① **状态**（模块生效总览：充电、触控、音量、ZRAM、后台服务）；② **配置**（协议与 55W、触控、媒体音量、ZRAM、温控与进阶参数）；③ **诊断**（充电会话曲线、进程与内核钩子、Votable 节点、运行日志）；④ **设置**（外观、维护操作、关于信息）。
+- **三套界面风格**：`MIUIX`（默认）、`Material 3`、`ColorOS 流体设计`。风格与亮暗主题**独立调节**，偏好保存在浏览器 `localStorage`（`mht_ui_style` / `mht_theme`），互不影响。
+- **亮暗主题**：跟随系统 / 固定亮色 / 固定暗色三态，顶栏按钮可快速循环切换。
+- **自定义强调色**：6 个预设色块 + 系统取色器 + `#RRGGBB` 手动输入（回车即应用），支持一键恢复默认蓝。**三套风格均生效**，偏好存 `localStorage`（`mht_accent`）。
+- **配色实现**：JS 只注入原始色 `--accent-base`，各风格用 CSS `color-mix()` 按当前主题派生按下态、浅底与暗色版本，因此暗色下强调色会自动压暗、亮色下自动收敛，不会出现刺眼的高饱和色块。
+- **预览模式**：在普通浏览器中打开 `webroot/index.html` 时无 `ksu` 环境，界面会显示"预览模式"并渲染空态，可直接查看三套风格的实际观感。
+
+---
+
 ## 核心行为
 
 1. **协议分工与功率封顶**
@@ -124,14 +156,14 @@
 
 ```text
 梦华 Ace 5 Pro 工具箱/
-├── module.prop         # 模块元信息（梦华 Ace 5 Pro 工具箱 / V1.1.0 / versionCode=10100）
-├── customize.sh        # 安装权限设置；覆盖升级保留 menghua_ace5pro.conf 与 logs/；迁移旧模块与独立触控模块
-├── service.sh          # 开机自启守护（进程表+锁双防双开、日志轮转、充电主控与触控循环保活）
+├── module.prop         # 模块元信息（梦华 Ace 5 Pro 工具箱 / V2.0.0 / versionCode=20000）
+├── customize.sh        # 安装权限设置；覆盖升级保留 menghua_ace5pro.conf 与 logs/；迁移旧模块与独立触控/音量/ZRAM 模块；生成 system.prop
+├── service.sh          # 开机自启守护（进程表+锁双防双开、日志轮转、充电主控与触控循环保活、ZRAM 开机一次性应用）
 ├── post-fs-data.sh     # 启动早期清理残留实例/强控节点/锁，并挂载触控 XML
-├── uninstall.sh        # 停服、清钩子、rmmod cvchg（内核内部名）、释放节点与关机电压 force、恢复 120Hz
+├── uninstall.sh        # 停服、清钩子、rmmod cvchg（内核内部名）、释放节点与关机电压 force、恢复 120Hz、归还 ZRAM 与音量覆盖
 ├── menghua_ace5pro.conf         # 主配置文件
 ├── README.md           # 本文档
-├── lib/menghua_ace5pro_common.sh       # 公共库（votable、.conf.lock、关机电压、功率封顶、55W 温度档、配置校验/原子写）
+├── lib/menghua_ace5pro_common.sh       # 公共库（votable、.conf.lock、关机电压、功率封顶、55W 温度档、音量/ZRAM 辅助、配置校验/原子写）
 ├── bin/
 │   ├── menghua_ace5pro_charger_wait    # Netlink uevent 零轮询阻塞监听插电
 │   ├── menghua_ace5pro_power_policy.ko   # 内核辅助模块（内部模块名仍为 cvchg；Ace 5 Pro 6.6.118 系列实测可用）
@@ -140,7 +172,7 @@
 │   └── menghua_ace5pro_webui.sh        # WebUI 后端 CLI（webui_config）
 ├── touch/odm/firmware/tp/24811/         # 4 个触控 XML（开机 bind mount，失败回退 overlayfs）
 ├── logs/                                # 运行日志、充电 CSV、触控挂载/状态
-└── webroot/            # MIUIX WebUI（index.html / style.css / app.js）
+└── webroot/            # WebUI（index.html / app.js / style.css / material.css / coloros.css）
 ```
 
 ---
@@ -195,7 +227,7 @@
 
 ## 安装、日志与 WebUI 操作
 
-1. **安装 / 覆盖升级**：在 KernelSU 或 Magisk 管理器中刷入 `ace5pro-menghua-tool-V1.1.0.zip` 并重启。覆盖升级自动保留已有 `menghua_ace5pro.conf` 与 `logs/`（自动清理旧瞬态锁与状态文件）。**安装脚本会自动迁移旧 `pkr110_menghuaovo` 与更早 `cvchg` 的配置、日志与 CSV，并移除旧模块；若检测到独立触控模块 `OPlusTouchOptimize_ACE5P`，会先合并其 `touch.conf` 采样率设置再移除，避免双服务。** 55W 另需先刷入配套 DTBO。
+1. **安装 / 覆盖升级**：在 KernelSU 或 Magisk 管理器中刷入 `ace5pro-menghua-tool-V2.0.0.zip` 并重启。覆盖升级自动保留已有 `menghua_ace5pro.conf` 与 `logs/`（自动清理旧瞬态锁与状态文件）。**安装脚本会自动迁移旧 `pkr110_menghuaovo` 与更早 `cvchg` 的配置、日志与 CSV，并移除旧模块；若检测到独立触控模块 `OPlusTouchOptimize_ACE5P`，会先合并其 `touch.conf` 采样率设置再移除，避免双服务。** 55W 另需先刷入配套 DTBO。
 2. **日志与历史记录**：
    - 运行日志：`/data/adb/modules/menghua_ace5pro/logs/menghua_ace5pro.log`（超过 512KB 自动轮转，固定保留 3 份：`menghua_ace5pro.log`、`.1`、`.2`）。
    - 会话记录：`logs/menghua_ace5pro-run-<epoch>.csv`（历史会话自动压缩为 `.csv.gz` 并**永久保留**，不会自动删除；可在 WebUI 总览卡片、会话列表或详情弹窗中手动删除，正在写入的当前会话受保护禁止误删）。
@@ -209,12 +241,15 @@
    - 触控：`cat /data/adb/modules/menghua_ace5pro/logs/.touch_state` 应显示 `available=1 enabled=1 rate=360 applied=1`；`/odm/bin/touchHidlTest -c ro 0 182` 应返回配置采样率（如 `360`）；`grep 24811 /proc/mounts` 应看到 bind mount 或 overlay。关闭 `TOUCH_ENABLE` 后应恢复 `120`，且下次开机不再挂载 XML。
    - PPS 55W：先在 WebUI 开启「55W PPS 策略」，使用支持 5A PPS PDO 的充电器，在电池 `<41°C`、SOC 较低时观察 `PPS_CURR/effective` 与 `LAST_TARGET_MA` 应接近 `5000`，日志出现 `CAP proto=8 ... pps_cap=5000 pps_55w=1`，且 `dmesg` 中 `normal_current=5000`、`pps_ibat_over_oplus/third=6400`、`pps_full_normal_*_vbat=4560/4580`。若未刷 DTBO，5A 请求会被 `PPS_ERR_IBAT_OVER` 或原厂 4500/4540mV 满充判据打断，无法稳定 55W。
    - 55W 关闭时：`PPS_55W_ENABLE=0` 后日志 `CAP ... pps_cap=3000 pps_55w=0`，实际请求上限回落到 3000mA。
-   - WebUI 总览应显示 `梦华 Ace 5 Pro 工具箱`、版本 `V1.1.0`，并正确显示钩子/关机电压/协议/触控状态。
+    - WebUI 总览应显示 `梦华 Ace 5 Pro 工具箱`、版本 `V2.0.0`，并正确显示钩子/关机电压/协议/触控状态。
+    - 媒体音量：改档并重启后 `adb shell getprop ro.config.media_vol_steps` 应等于「总档位 − 1」；设为 `0`（不覆盖）时模块目录下不应存在 `system.prop`。
+    - ZRAM：开启后 `cat /sys/block/zram0/disksize` 应等于配置容量（字节），`cat /sys/block/zram0/comp_algorithm` 中 `[]` 括起的应为配置算法，`/proc/swaps` 中 `zram0` 应已挂载。
 
 ---
 
 ## 近期版本演进
 
+- **`V2.0.0`（`versionCode=20000`，四页 WebUI 与三风格版）**：① WebUI 重构为四页导航（状态 / 配置 / 诊断 / 设置），状态页新增模块生效总览；② 新增三套界面风格 `MIUIX`（默认）/ `Material 3` / `ColorOS 流体设计`，各含亮暗双版本，风格与亮暗独立调节并持久化；③ 新增自定义强调色（预设色块 + 取色器 + `#RRGGBB` 输入 + 重置），三风格通用，派生色由 CSS `color-mix()` 按主题计算；④ 新增 `media_volume`：媒体音量总阶数 15/30/50 或 5–100 自定义，写入 `system.prop` 的 `ro.config.media_vol_steps`；⑤ 新增 `zram`：压缩算法自动检测 + 容量预设/自定义，开机一次性接管 zram0；⑥ 安装脚本自动合并并移除独立音量模块 `ACDH` 与独立 ZRAM 模块 `Easy_ZRAM`，避免双写冲突；⑦ 卸载脚本新增 ZRAM 归还与音量覆盖清理；⑧ 修复设置页按钮在窄屏被压成竖排、流体设计暗色导航栏配色、Material 3 强调色未跟随等问题。
 - **`V1.1.0`（`versionCode=10100`，MHT 品牌与触控整合版）**：① 仓库更名为 `ace5pro-menghua-tool`，模块 ID 改为 `menghua_ace5pro`，显示名统一为「梦华 Ace 5 Pro 工具箱（Menghua Tool for Ace 5 Pro / MHT）」；② 内部脚本、配置、日志、CSV、锁文件、状态文件与 WebUI 品牌/路径全部改为 `menghua_ace5pro_*`；③ 集成 `touch_policy`：4 个触控 XML 开机 bind mount（失败回退 overlayfs）、采样率 120/240/360Hz 与 60–1000Hz 自定义、WebUI 触控卡片与状态；④ 安装脚本迁移旧 `pkr110_menghuaovo`/`cvchg` 配置与历史记录，并合并/移除独立触控模块；⑤ 保留 55W PPS、4560mV 性能档、2.8V 关机、智能温控与旁路让渡。
 - **`V1.0.0`（`versionCode=10000`，`PKR110-menghuaovo` 首个发布版）**：① 显示名、WebUI、README、安装提示统一为 `PKR110-menghuaovo`，作者 `酷安@使一颗心免于哀伤_`，模块 ID/路径为 `pkr110_menghuaovo`，并自动迁移旧 `cvchg` 配置与历史记录；② 实机验证 55W PPS：配套 DTBO 将 `curr_max_ma/pps_strategy_normal_current` 提至 `5000`、`pps_ibat_over_*` 提至 `6400`、`pps_full_normal_*_vbat` 同步 `4560/4580`，模块新增 `PPS_55W_ENABLE` 开关并叠加原厂 41/43°C 温度档；③ 默认包络 `SETPOINT=4560mV`、`PPS_SETPOINT=4550mV`、`FAILSAFE=4575mV`、`THERMAL_TARGET=50.0°C`；④ 2.8V 关机/终止电压改为 WebUI 明确开关，固定 `2800mV`；⑤ 删除壳温注入、Timer Reset 参数、旁路强制 Buck 与无关进阶项；⑥ WebUI 修正 `PPS_CAP_MAX` 上限为 5000，新增 55W 状态徽标与 `PPS_CAP_EFF` 显示。
 

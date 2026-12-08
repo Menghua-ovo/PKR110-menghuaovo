@@ -6,6 +6,12 @@
   var POLL_MS = 2500;
   var OP_TIMEOUT_MS = 25000;
   var CSV_NAME_RE = /^menghua_ace5pro-run-[0-9]{1,20}\.csv(\.gz)?$/;
+  var UI_STYLE_KEY = "mht_ui_style";
+  var UI_THEME_KEY = "mht_theme";
+  var UI_STYLE_LABELS = { miuix: "MIUIX", material: "Material 3", coloros: "流体设计" };
+  var UI_STYLE_ORDER = ["miuix", "material", "coloros"];
+  var ACCENT_KEY = "mht_accent";
+  var ACCENT_DEFAULT = "#3482ff";
 
   function $(id) { return document.getElementById(id); }
 
@@ -155,6 +161,9 @@
     csvSeries: { power: true, current: true, temp: true, soc: false, vbat: false },
     csvScrubIdx: null,
     touchCustomOpen: false,
+    volumeCustomOpen: false,
+    zramCustomOpen: false,
+    zramAlgoSig: "",
     busy: false
   };
 
@@ -578,6 +587,268 @@
     }
   }
 
+  function fmtZramSize(mb) {
+    var v = num(mb, 0) / 1024;
+    if (!isFinite(v) || v <= 0) return "—";
+    return (v >= 10 ? (Math.round(v * 10) / 10).toFixed(v % 1 ? 1 : 0) : v.toFixed(1)) + "G";
+  }
+
+  function setStatusTile(id, cls, mainText, subText) {
+    var el = $(id);
+    if (!el) return;
+    var wide = id === "stService" ? " wide" : "";
+    el.className = "status-tile" + wide + (cls ? " " + cls : "");
+    var m = $(id + "Main"), s = $(id + "Sub");
+    if (m) m.textContent = mainText || "—";
+    if (s) s.textContent = subText || "";
+  }
+
+  function renderModuleStatus(d) {
+    var okCount = 0, warnCount = 0;
+
+    var ph = PHASE_MAP[d.CTL_PHASE] || { text: d.CTL_PHASE || "未知", cls: "offline" };
+    var chargeCls = ph.cls === "danger" ? "danger" : (ph.cls || "offline");
+    var chargeSub = d.WIRED_ONLINE === "1"
+      ? ((PROTO_MAP[d.CHARGE_TYPE] || ("协议 " + (d.CHARGE_TYPE || "?"))) + " · " + (d.VBAT_MV || "—") + " mV")
+      : "未接入电源 · 等待插电";
+    if (d.KO_FALLBACK === "1") {
+      chargeCls = "warn";
+      chargeSub += " · 用户态降级";
+    }
+    if (chargeCls === "ok") okCount++; else if (chargeCls === "warn" || chargeCls === "danger") warnCount++;
+    setStatusTile("stCharge", chargeCls, ph.text, chargeSub);
+
+    var touchOn = d.CFG_TOUCH_ENABLE === "1";
+    var touchAvail = d.TOUCH_AVAILABLE === "1";
+    var touchApplied = d.TOUCH_APPLIED === "1";
+    var touchLoop = num(d.TOUCH_LOOP_PID, 0) > 0;
+    var tRate = num(d.TOUCH_RATE, num(d.CFG_TOUCH_RATE, 360));
+    var tCls, tMain, tSub;
+    if (!touchOn) {
+      tCls = "offline"; tMain = "已关闭"; tSub = "原厂 120Hz";
+    } else if (!touchAvail) {
+      tCls = "warn"; tMain = "不可用"; tSub = "缺少 touchHidlTest";
+    } else if (touchApplied && touchLoop) {
+      tCls = "ok"; tMain = tRate + " Hz"; tSub = "采样率写入中";
+    } else if (touchLoop) {
+      tCls = "warn"; tMain = "写入异常"; tSub = "采样服务运行中";
+    } else {
+      tCls = "warn"; tMain = "服务未运行"; tSub = "采样循环未启动";
+    }
+    if (tCls === "ok") okCount++; else if (tCls === "warn") warnCount++;
+    setStatusTile("stTouch", tCls, tMain, tSub);
+
+    var volCfg = Math.round(num(d.CFG_MEDIA_VOLUME_STEPS, 30));
+    var volActive = Math.round(num(d.MEDIA_VOLUME_ACTIVE, 0));
+    var volManaged = d.MEDIA_VOLUME_PROP_MANAGED === "1";
+    var vCls, vMain, vSub;
+    if (volCfg === 0) {
+      vCls = "offline"; vMain = "系统默认"; vSub = "未覆盖音量档位";
+    } else if (volActive === volCfg && volManaged) {
+      vCls = "ok"; vMain = volCfg + " 阶"; vSub = "属性值 " + (volCfg - 1) + " · 已生效";
+    } else if (volActive > 0) {
+      vCls = "warn"; vMain = volCfg + " 阶"; vSub = "当前系统 " + volActive + " 阶 · 待重启";
+    } else {
+      vCls = "warn"; vMain = volCfg + " 阶"; vSub = "重启后生效";
+    }
+    if (vCls === "ok") okCount++; else if (vCls === "warn") warnCount++;
+    setStatusTile("stVolume", vCls, vMain, vSub);
+
+    var zramEn = d.CFG_ZRAM_ENABLE === "1";
+    var zramSup = d.ZRAM_SUPPORTED === "1";
+    var zramActive = d.ZRAM_ACTIVE === "1";
+    var zramManaged = d.ZRAM_MANAGED === "1";
+    var zramMb = Math.round(num(d.ZRAM_SIZE_ACTIVE_MB, 0));
+    var zramAlgo = String(d.ZRAM_ALGO_ACTIVE || "");
+    var zCls, zMain, zSub;
+    if (!zramEn) {
+      zCls = "offline"; zMain = "未接管"; zSub = zramActive ? ("系统默认 · " + fmtZramSize(zramMb)) : "系统默认 ZRAM";
+    } else if (!zramSup) {
+      zCls = "warn"; zMain = "内核不支持"; zSub = "未检测到 zram0";
+    } else if (zramActive && zramManaged) {
+      zCls = "ok"; zMain = fmtZramSize(zramMb) + " · " + (zramAlgo || "—"); zSub = "swap 已挂载";
+    } else if (zramActive) {
+      zCls = "warn"; zMain = "待应用"; zSub = "当前 " + fmtZramSize(zramMb) + " · " + (zramAlgo || "—");
+    } else {
+      zCls = "warn"; zMain = "已启用 · 未挂载"; zSub = "等待开机或应用";
+    }
+    if (zCls === "ok") okCount++; else if (zCls === "warn") warnCount++;
+    setStatusTile("stZram", zCls, zMain, zSub);
+
+    var svcUp = num(d.SVC_PID, 0) > 0;
+    var zwUp = num(d.ZW_PID, 0) > 0;
+    var cwUp = num(d.CW_PID, 0) > 0;
+    var sCls, sMain, sSub;
+    if (svcUp && zwUp) {
+      sCls = "ok"; sMain = "守护运行 · 控制器活跃"; sSub = "service.sh PID " + d.SVC_PID;
+    } else if (svcUp && cwUp) {
+      sCls = "ok"; sMain = "守护运行 · 等待插电"; sSub = "charger_wait 监听中";
+    } else if (svcUp) {
+      sCls = "ok"; sMain = "守护运行 · 控制器空闲"; sSub = "service.sh PID " + d.SVC_PID;
+    } else {
+      sCls = "offline"; sMain = "守护未运行"; sSub = "请重启模块服务";
+    }
+    if (sCls === "ok") okCount++;
+    setStatusTile("stService", sCls, sMain, sSub);
+
+    if ($("modSummaryBadge")) {
+      $("modSummaryBadge").textContent = warnCount > 0 ? ("正常 " + okCount + " / 5 · 待处理 " + warnCount) : ("正常 " + okCount + " / 5");
+    }
+  }
+
+  function renderVolumeControls(d) {
+    var cfg = Math.round(num(d.CFG_MEDIA_VOLUME_STEPS, 30));
+    var active = Math.round(num(d.MEDIA_VOLUME_ACTIVE, 0));
+    var managed = d.MEDIA_VOLUME_PROP_MANAGED === "1";
+    var presets = [15, 30, 50];
+    var isPreset = presets.indexOf(cfg) >= 0;
+
+    var btns = $("volumeStepsGroup") ? $("volumeStepsGroup").querySelectorAll(".chip-btn") : [];
+    for (var i = 0; i < btns.length; i++) {
+      var v = btns[i].getAttribute("data-vol-steps");
+      var on = v === "custom" ? (!isPreset && cfg !== 0) : (String(cfg) === v);
+      btns[i].classList.toggle("active", on);
+    }
+    if (state.volumeCustomOpen || (!isPreset && cfg !== 0)) {
+      if (!state.volumeCustomOpen) state.volumeCustomOpen = true;
+    }
+    if ($("volumeCustomRow")) $("volumeCustomRow").hidden = !state.volumeCustomOpen;
+    var inVol = $("inVolumeSteps");
+    if (inVol && document.activeElement !== inVol && state.volumeCustomOpen) {
+      inVol.value = cfg >= 5 ? String(cfg) : "";
+    }
+    if ($("volumeCurrent")) {
+      $("volumeCurrent").textContent = active > 0 ? ("当前系统 " + active + " 阶") : "当前系统未知";
+    }
+    if ($("volumePill")) {
+      var pill = $("volumePill");
+      pill.className = "badge";
+      if (cfg === 0) {
+        pill.textContent = "系统默认";
+      } else if (active === cfg && managed) {
+        pill.textContent = cfg + " 阶 · 已生效";
+      } else if (active > 0) {
+        pill.textContent = "待重启 · 当前 " + active + " 阶";
+      } else {
+        pill.textContent = cfg + " 阶 · 待重启";
+      }
+    }
+    if ($("volumeTip")) {
+      if (cfg === 0) {
+        $("volumeTip").textContent = "当前未覆盖系统音量档位；选择上方档位即可由模块接管。";
+      } else if (active === cfg && managed) {
+        $("volumeTip").textContent = "已生效：总档位 " + cfg + "，系统属性 ro.config.media_vol_steps=" + (cfg - 1) + "。修改后需重启才会切换。";
+      } else {
+        $("volumeTip").textContent = "已保存为 " + cfg + " 阶（写入属性值 " + (cfg - 1) + "），重启后生效；当前系统仍为 " + (active > 0 ? active + " 阶" : "未知") + "。";
+      }
+    }
+  }
+
+  function renderZramControls(d) {
+    var en = d.CFG_ZRAM_ENABLE === "1";
+    var supported = d.ZRAM_SUPPORTED === "1";
+    var size = Math.round(num(d.CFG_ZRAM_SIZE_MB, 16384));
+    var active = d.ZRAM_ACTIVE === "1";
+    var managed = d.ZRAM_MANAGED === "1";
+    var activeMb = Math.round(num(d.ZRAM_SIZE_ACTIVE_MB, 0));
+    var activeAlgo = String(d.ZRAM_ALGO_ACTIVE || "");
+    var cfgAlgo = String(d.CFG_ZRAM_ALGO || "zstd");
+    var presets = [10240, 12288, 16384, 20480, 24576];
+    var isPreset = presets.indexOf(size) >= 0;
+
+    setSwitch("zramSwitch", en);
+    if ($("zramSwitch")) $("zramSwitch").disabled = !supported;
+    if (!isPreset) state.zramCustomOpen = true;
+    if ($("zramCustomRow")) $("zramCustomRow").hidden = !state.zramCustomOpen;
+    var inSize = $("inZramSize");
+    if (inSize && document.activeElement !== inSize && state.zramCustomOpen) {
+      inSize.value = size >= 256 ? String(size) : "";
+    }
+
+    var btns = $("zramSizeGroup") ? $("zramSizeGroup").querySelectorAll(".chip-btn") : [];
+    for (var i = 0; i < btns.length; i++) {
+      var v = btns[i].getAttribute("data-zram-mb");
+      var on = v === "custom" ? !isPreset : (String(size) === v);
+      btns[i].classList.toggle("active", on);
+    }
+    if ($("zramSizeCurrent")) {
+      $("zramSizeCurrent").textContent = size + " MB · " + fmtZramSize(size);
+    }
+    if ($("zramNodePill")) {
+      var np = $("zramNodePill");
+      np.className = "node-pill";
+      if (!supported) {
+        np.classList.add("offline");
+        np.textContent = "内核不支持";
+      } else if (!en) {
+        np.classList.add("offline");
+        np.textContent = "已关闭";
+      } else if (active && managed) {
+        np.classList.add("ok");
+        np.textContent = "运行中";
+      } else {
+        np.classList.add("warn");
+        np.textContent = "等待应用";
+      }
+    }
+    if ($("zramPill")) {
+      var zp = $("zramPill");
+      zp.className = "badge";
+      if (!supported) {
+        zp.textContent = "不可用";
+      } else if (!en) {
+        zp.textContent = active ? ("未接管 · 当前 " + fmtZramSize(activeMb)) : "已关闭";
+      } else if (active && managed) {
+        zp.textContent = fmtZramSize(activeMb) + " · " + (activeAlgo || "—");
+      } else {
+        zp.textContent = "已启用 · 待应用";
+      }
+    }
+
+    // 算法下拉：仅在列表变化时重建，避免轮询打断展开
+    var algos = String(d.ZRAM_AVAILABLE_ALGOS || "").trim().split(/\s+/).filter(Boolean);
+    var sig = algos.join(",") + "|" + cfgAlgo;
+    var sel = $("zramAlgoSelect");
+    if (sel && sig !== state.zramAlgoSig) {
+      state.zramAlgoSig = sig;
+      sel.textContent = "";
+      var seen = {};
+      for (var ai = 0; ai < algos.length; ai++) {
+        if (seen[algos[ai]]) continue;
+        seen[algos[ai]] = 1;
+        var opt = document.createElement("option");
+        opt.value = algos[ai];
+        opt.textContent = algos[ai] + (algos[ai] === activeAlgo ? "（当前）" : "");
+        sel.appendChild(opt);
+      }
+      if (!seen[cfgAlgo]) {
+        var opt2 = document.createElement("option");
+        opt2.value = cfgAlgo;
+        opt2.textContent = cfgAlgo + "（配置值 · 本机不支持时自动回退）";
+        sel.appendChild(opt2);
+        seen[cfgAlgo] = 1;
+      }
+      if (!sel.options.length) {
+        var opt3 = document.createElement("option");
+        opt3.value = cfgAlgo;
+        opt3.textContent = cfgAlgo;
+        sel.appendChild(opt3);
+      }
+      sel.value = cfgAlgo;
+    } else if (sel && sel.value !== cfgAlgo) {
+      sel.value = cfgAlgo;
+    }
+    if ($("zramAlgoTip")) {
+      if (!supported) {
+        $("zramAlgoTip").textContent = "未检测到 zram0 或内核未启用 ZRAM，无法读取压缩算法列表。";
+      } else {
+        var listTxt = algos.length ? algos.join(" · ") : "读取失败";
+        var runTxt = active ? ("当前运行 " + (activeAlgo || "—") + " / " + fmtZramSize(activeMb)) : "当前未挂载 swap";
+        $("zramAlgoTip").textContent = "本机内核支持：" + listTxt + "；" + runTxt + "。配置值不可用时会自动回退。";
+      }
+    }
+  }
+
   // puc_stat = "calls patched kprobe_ok poisoned src desc_off skipped reason"
   function ladderStateText(d, compact) {
     if (!d || d.HOOK_LOADED !== "1") return compact ? "未加载" : "模块未加载";
@@ -622,7 +893,16 @@
       d.CFG_TOUCH_RATE || "",
       d.TOUCH_AVAILABLE || "",
       d.TOUCH_APPLIED || "",
-      d.TOUCH_LOOP_PID || ""
+      d.TOUCH_LOOP_PID || "",
+      d.CFG_MEDIA_VOLUME_STEPS || "",
+      d.MEDIA_VOLUME_ACTIVE || "",
+      d.MEDIA_VOLUME_PROP_MANAGED || "",
+      d.CFG_ZRAM_ENABLE || "",
+      d.CFG_ZRAM_ALGO || "",
+      d.ZRAM_SUPPORTED || "",
+      d.ZRAM_ACTIVE || "",
+      d.ZRAM_MANAGED || "",
+      d.ZRAM_ALGO_ACTIVE || ""
     ].join("|");
     if (key === lastNoticeKey) return;
     lastNoticeKey = key;
@@ -659,6 +939,19 @@
     } else if (d.CFG_TOUCH_ENABLE === "1" && d.TOUCH_AVAILABLE === "1" && num(d.TOUCH_LOOP_PID, 0) === 0) {
       addNotice("warn", "触控采样服务未运行，请重启模块服务或设备后再试。");
     }
+    var volCfgN = Math.round(num(d.CFG_MEDIA_VOLUME_STEPS, 30));
+    var volActiveN = Math.round(num(d.MEDIA_VOLUME_ACTIVE, 0));
+    if (volCfgN > 0 && volActiveN > 0 && volCfgN !== volActiveN) {
+      addNotice("warn", "媒体音量已保存为 " + volCfgN + " 阶，当前系统仍为 " + volActiveN + " 阶；重启后生效。");
+    }
+    if (d.CFG_ZRAM_ENABLE === "1" && d.ZRAM_SUPPORTED !== "1") {
+      addNotice("warn", "ZRAM 已启用但未检测到可用的 /sys/block/zram0，当前内核或设备不支持 ZRAM 接管。");
+    } else if (d.CFG_ZRAM_ENABLE === "1" && d.ZRAM_SUPPORTED === "1" && d.ZRAM_ACTIVE !== "1") {
+      addNotice("warn", "ZRAM 已启用但 swap 未挂载，请重启设备或重新应用配置。");
+    }
+    if (d.CFG_ZRAM_ENABLE === "1" && d.ZRAM_MANAGED !== "1" && d.ZRAM_ACTIVE === "1") {
+      addNotice("warn", "ZRAM 当前运行参数与配置不一致（配置 " + fmtZramSize(num(d.CFG_ZRAM_SIZE_MB, 0)) + " / " + (d.CFG_ZRAM_ALGO || "—") + "），重新应用后会重建。");
+    }
     if (d.CTL_PHASE === "failsafe") {
       var recMv = num(d.CFG_FAILSAFE_RECOVER_MV, 4200);
       addNotice("danger", "已触发 FAILSAFE 过压锁存保护（CHG_DISABLE=1），需单芯电压回落至 " + recMv + "mV 以下或物理拔线恢复。");
@@ -691,7 +984,8 @@
     var isBypass = d.CTL_PHASE === "bypass" || d.PLC_BYPASS === "1";
 
     state.status = d;
-    $("verText").textContent = d.MOD_VERSION || "—";
+    if ($("verText")) $("verText").textContent = d.MOD_VERSION || "—";
+    if ($("aboutVersion")) $("aboutVersion").textContent = d.MOD_VERSION || "—";
 
     var ph = PHASE_MAP[d.CTL_PHASE] || { text: d.CTL_PHASE || "未知", cls: "offline" };
     var pill = $("phasePill");
@@ -959,9 +1253,9 @@
       : (dropCnt > 0 ? "已触发重接管保护" : (zwUp ? "本次会话正常" : "待机")));
     renderKvTwoLine($("dropState"), dropCnt + " / " + maxRe + " 次", dropSub);
 
-    if (state.tab === "overview" && !state.csvLoaded && !state.csvLoading) {
-      triggerLoadDiag(true);
-    }
+    renderModuleStatus(d);
+    renderVolumeControls(d);
+    renderZramControls(d);
 
     var activeEl = document.activeElement;
     var editingTuning = !!(activeEl && activeEl.tagName === "INPUT" && $("tab-tuning") && $("tab-tuning").contains(activeEl));
@@ -1096,7 +1390,7 @@
     try {
       var quotedPairs = [];
       for (var pi = 0; pi < pairs.length; pi++) {
-        if (!/^[A-Z][A-Z0-9_]*=[0-9]+$/.test(pairs[pi])) {
+        if (!/^[A-Z][A-Z0-9_]*=[A-Za-z0-9_-]+$/.test(pairs[pi])) {
           toast("无效的参数格式: " + pairs[pi]);
           if (opts.onRollback) opts.onRollback();
           return false;
@@ -1109,6 +1403,21 @@
         syncBaselineFromPairs(pairs);
         if (opts.successMsg) {
           toast(opts.successMsg);
+        } else if (kv.VOLUME_REBOOT_REQUIRED === "1" || kv.ZRAM_CHANGED === "1") {
+          var msgs = [];
+          if (kv.VOLUME_REBOOT_REQUIRED === "1") {
+            msgs.push("媒体音量档位已保存，重启后生效");
+          }
+          if (kv.ZRAM_CHANGED === "1") {
+            if (kv.ZRAM_APPLY_RC === "0") {
+              var zmsg = "ZRAM 已立即应用：" + fmtZramSize(kv.ZRAM_APPLIED_MB) + " · " + (kv.ZRAM_APPLIED_ALGO || "—");
+              if (kv.ZRAM_FALLBACK === "1") zmsg += "（配置算法不可用，已自动回退）";
+              msgs.push(zmsg);
+            } else {
+              msgs.push("ZRAM 配置已保存，但立即应用失败（rc=" + (kv.ZRAM_APPLY_RC || "?") + "），重启后将重试");
+            }
+          }
+          toast(msgs.join("；"));
         } else if (kv.DEFERRED_HIGH_TEMP === "1") {
           toast("配置已保存；当前处于高温退回原厂状态，降温恢复后自动生效");
         } else if (kv.REPLUG_REQUIRED === "1") {
@@ -2056,8 +2365,8 @@
       mkLine(pwrs, 0, maxP, "var(--mx-primary)");
   }
 
-  var TAB_NAMES = ["overview", "tuning", "diag"];
-  var TAB_ORDER = { overview: 0, tuning: 1, diag: 2 };
+  var TAB_NAMES = ["overview", "tuning", "diag", "settings"];
+  var TAB_ORDER = { overview: 0, tuning: 1, diag: 2, settings: 3 };
   var curIdx = 0, baseX = 0, slideTimer = 0, slideListener = null;
 
   function clearSlideWait() {
@@ -2107,16 +2416,11 @@
     }
     state.tab = tab;
     clearSlideWait();
-    if (tab === "overview") {
-      if (state.csvLoaded) {
-        afterSlide(function () { try { renderCsvChart(state.csvPoints || []); } catch (e) {} });
-      } else {
-        afterSlide(function () { triggerLoadDiag(true); });
-      }
-    } else if (tab === "diag") {
+    if (tab === "diag") {
       afterSlide(function () {
         if (state.tab !== "diag") return;
         if (state.csvLoaded) {
+          try { renderCsvChart(state.csvPoints || []); } catch (e) {}
           loadNodes();
           loadLogs();
         } else {
@@ -2212,19 +2516,176 @@
     } catch (e) {}
   }
 
+  function getThemeMode() {
+    var t = document.documentElement.getAttribute("data-theme");
+    return t === "light" || t === "dark" ? t : "auto";
+  }
+
+  function applyThemeMode(mode, notify) {
+    var next = (mode === "light" || mode === "dark") ? mode : "auto";
+    if (next === "auto") document.documentElement.removeAttribute("data-theme");
+    else document.documentElement.setAttribute("data-theme", next);
+    try { localStorage.setItem(UI_THEME_KEY, next); } catch (e) {}
+
+    var segs = document.querySelectorAll(".theme-seg-btn");
+    for (var i = 0; i < segs.length; i++) {
+      var on = segs[i].getAttribute("data-theme-mode") === next;
+      segs[i].classList.toggle("active", on);
+      segs[i].setAttribute("aria-pressed", on ? "true" : "false");
+    }
+    if (notify) {
+      toast(next === "auto" ? "已跟随系统外观" : (next === "dark" ? "已切换到暗色主题" : "已切换到亮色主题"));
+    }
+  }
+
   function initTheme() {
-    // 默认跟随系统，三态循环：跟随系统 -> 浅色 -> 深色 -> 跟随系统
-    onEl("themeBtn", "click", function () {
-      var cur = document.documentElement.getAttribute("data-theme") || "auto";
-      var next = cur === "auto" ? "light" : (cur === "light" ? "dark" : "auto");
-      if (next === "auto") {
-        document.documentElement.removeAttribute("data-theme");
-        toast("已跟随系统外观");
-      } else {
-        document.documentElement.setAttribute("data-theme", next);
-        toast(next === "dark" ? "已切换暗色主题" : "已切换亮色主题");
+    var saved = "auto";
+    try { saved = localStorage.getItem(UI_THEME_KEY) || "auto"; } catch (e) {}
+    applyThemeMode(saved, false);
+
+    var segs = document.querySelectorAll(".theme-seg-btn");
+    for (var i = 0; i < segs.length; i++) {
+      segs[i].addEventListener("click", function () {
+        applyThemeMode(this.getAttribute("data-theme-mode"), true);
+      });
+    }
+
+    // 顶栏已移除快速切换按钮，亮暗仅由设置页分段控件控制
+  }
+
+  function getUiStyle() {
+    var s = document.documentElement.getAttribute("data-ui-style");
+    return UI_STYLE_ORDER.indexOf(s) >= 0 ? s : "miuix";
+  }
+
+  function applyUiStyle(style, notify) {
+    var next = UI_STYLE_ORDER.indexOf(style) >= 0 ? style : "miuix";
+    document.documentElement.setAttribute("data-ui-style", next);
+    try { localStorage.setItem(UI_STYLE_KEY, next); } catch (e) {}
+    try { window.dispatchEvent(new Event("resize")); } catch (e) {}
+
+    var segs = document.querySelectorAll(".style-seg-btn[data-ui-style]");
+    for (var i = 0; i < segs.length; i++) {
+      var on = segs[i].getAttribute("data-ui-style") === next;
+      segs[i].classList.toggle("active", on);
+      segs[i].setAttribute("aria-pressed", on ? "true" : "false");
+    }
+
+    if (notify) toast("界面风格：" + UI_STYLE_LABELS[next]);
+  }
+
+  function initUiStyle() {
+    var segs = document.querySelectorAll(".style-seg-btn[data-ui-style]");
+    for (var i = 0; i < segs.length; i++) {
+      segs[i].addEventListener("click", function () {
+        applyUiStyle(this.getAttribute("data-ui-style"), true);
+      });
+    }
+    // 顶栏已移除快速切换按钮，风格仅由设置页分段控件控制
+    applyUiStyle(getUiStyle(), false);
+  }
+
+  // ---- 强调色 ----
+  // 三种风格共用同一强调色偏好，写入 CSS 变量 --mx-primary 系列。
+  function isHexColor(v) {
+    return typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v);
+  }
+
+  function hexToRgb(hex) {
+    return {
+      r: parseInt(hex.slice(1, 3), 16),
+      g: parseInt(hex.slice(3, 5), 16),
+      b: parseInt(hex.slice(5, 7), 16)
+    };
+  }
+
+  // 按亮度选择白字或黑字，保证按钮文字对比度
+  function readableOn(hex) {
+    var c = hexToRgb(hex);
+    var lum = (0.299 * c.r + 0.587 * c.g + 0.114 * c.b) / 255;
+    return lum > 0.62 ? "#16181d" : "#ffffff";
+  }
+
+  function shadeHex(hex, factor) {
+    var c = hexToRgb(hex);
+    function clamp(v) { return Math.max(0, Math.min(255, Math.round(v))); }
+    return "#" + [clamp(c.r * factor), clamp(c.g * factor), clamp(c.b * factor)]
+      .map(function (v) { return ("0" + v.toString(16)).slice(-2); }).join("");
+  }
+
+  function applyAccent(hex, notify) {
+    var next = isHexColor(hex) ? hex.toLowerCase() : ACCENT_DEFAULT;
+    var root = document.documentElement;
+    var c = hexToRgb(next);
+
+    // 只注入"原始强调色"；所有派生色（按下态/浅底/暗色版）交给各风格 CSS
+    // 用 color-mix 按当前主题计算，避免内联值把暗色主题和 Material 容器色锁死。
+    root.style.setProperty("--accent-base", next);
+    root.style.setProperty("--accent-rgb", c.r + "," + c.g + "," + c.b);
+    root.style.setProperty("--md-primary", next);
+    root.style.setProperty("--md-on-primary", readableOn(next));
+    root.style.setProperty("--mx-on-primary", readableOn(next));
+
+    try { localStorage.setItem(ACCENT_KEY, next); } catch (e) {}
+
+    var sws = document.querySelectorAll(".accent-swatch[data-accent]");
+    for (var i = 0; i < sws.length; i++) {
+      var on = String(sws[i].getAttribute("data-accent")).toLowerCase() === next;
+      sws[i].classList.toggle("active", on);
+      sws[i].setAttribute("aria-pressed", on ? "true" : "false");
+    }
+    var picker = $("accentColor");
+    if (picker && picker.value.toLowerCase() !== next) picker.value = next;
+    var hexIn = $("accentHex");
+    if (hexIn && document.activeElement !== hexIn) hexIn.value = next.toUpperCase();
+    var tip = $("accentTip");
+    if (tip) {
+      tip.textContent = next === ACCENT_DEFAULT
+        ? "点击色块快速切换，也可用取色器或输入 #RRGGBB 自定义；当前使用默认蓝。"
+        : "点击色块快速切换，也可用取色器或输入 #RRGGBB 自定义；当前 " + next.toUpperCase() + "。";
+    }
+
+    if (notify) toast("强调色已更新：" + next.toUpperCase());
+  }
+
+  function getAccent() {
+    var v = "";
+    try { v = localStorage.getItem(ACCENT_KEY) || ""; } catch (e) {}
+    return isHexColor(v) ? v.toLowerCase() : ACCENT_DEFAULT;
+  }
+
+  function initAccent() {
+    var sws = document.querySelectorAll(".accent-swatch[data-accent]");
+    for (var i = 0; i < sws.length; i++) {
+      sws[i].addEventListener("click", function () {
+        applyAccent(this.getAttribute("data-accent"), true);
+      });
+    }
+
+    onEl("accentApplyBtn", "click", function () {
+      var hexIn = $("accentHex");
+      var raw = hexIn ? String(hexIn.value || "").trim() : "";
+      if (raw && raw.charAt(0) !== "#") raw = "#" + raw;
+      if (!isHexColor(raw)) {
+        toast("请输入有效的 #RRGGBB 颜色值");
+        if (hexIn) hexIn.focus();
+        return;
       }
+      applyAccent(raw, true);
     });
+
+    onEl("accentResetBtn", "click", function () { applyAccent(ACCENT_DEFAULT, true); });
+
+    onEl("accentColor", "input", function () { applyAccent(this.value, false); });
+
+    var hexIn = $("accentHex");
+    if (hexIn) {
+      hexIn.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") { e.preventDefault(); if ($("accentApplyBtn")) $("accentApplyBtn").click(); }
+      });
+    }
+
+    applyAccent(getAccent(), false);
   }
 
   function bindEvents() {
@@ -2418,6 +2879,185 @@
       }
     });
 
+    // Tab 2 媒体音量总阶数：写配置 + 模块 system.prop，重启后由 resetprop 生效
+    function applyVolumeSteps(steps) {
+      if (!state.status) return;
+      var prev = Math.round(num(state.status.CFG_MEDIA_VOLUME_STEPS, 30));
+      if (steps === prev) {
+        toast("媒体音量已是 " + steps + " 阶");
+        return;
+      }
+      var isPreset = steps === 15 || steps === 30 || steps === 50;
+      state.volumeCustomOpen = !isPreset;
+      state.status.CFG_MEDIA_VOLUME_STEPS = String(steps);
+      renderVolumeControls(state.status);
+      enqueueMutation(async function () {
+        var ok = await applyConfPairs(["MEDIA_VOLUME_STEPS=" + steps], {
+          quiet: true,
+          revertOnFail: true,
+          keepDirty: true
+        });
+        if (!ok && state.status) {
+          state.status.CFG_MEDIA_VOLUME_STEPS = String(prev);
+          renderVolumeControls(state.status);
+        }
+      });
+    }
+
+    (function bindVolumeGroup() {
+      var group = $("volumeStepsGroup");
+      if (!group) return;
+      group.addEventListener("click", function (e) {
+        var btn = e.target && e.target.closest ? e.target.closest("[data-vol-steps]") : null;
+        if (!btn || !group.contains(btn)) return;
+        var v = btn.getAttribute("data-vol-steps");
+        if (v === "custom") {
+          state.volumeCustomOpen = true;
+          if (state.status) renderVolumeControls(state.status);
+          var inp = $("inVolumeSteps");
+          if (inp) { inp.focus(); inp.select(); }
+          return;
+        }
+        var steps = Number(v);
+        if (!isFinite(steps) || steps < 5 || steps > 100) return;
+        applyVolumeSteps(steps);
+      });
+    })();
+
+    onEl("volumeApplyBtn", "click", function () {
+      var inp = $("inVolumeSteps");
+      if (!inp) return;
+      var v = parseInt(inp.value, 10);
+      if (!isFinite(v) || v < 5 || v > 100) {
+        toast("媒体音量总档位需为 5–100 的整数");
+        inp.focus();
+        return;
+      }
+      applyVolumeSteps(v);
+    });
+    onEl("inVolumeSteps", "keydown", function (e) {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        if ($("volumeApplyBtn")) $("volumeApplyBtn").click();
+      }
+    });
+
+    // Tab 2 ZRAM：开关 / 容量 / 算法；开启或变更后由后端立即重建 zram0
+    onEl("zramSwitch", "click", function () {
+      enqueueMutation(async function () {
+        if (!state.status) return;
+        var prev = state.status.CFG_ZRAM_ENABLE === "1" ? "1" : "0";
+        var next = prev === "1" ? "0" : "1";
+        if (next === "1" && state.status.ZRAM_SUPPORTED !== "1") {
+          toast("当前内核或设备不支持 ZRAM 接管");
+          renderZramControls(state.status);
+          return;
+        }
+        setSwitch("zramSwitch", next === "1");
+        state.status.CFG_ZRAM_ENABLE = next;
+        renderZramControls(state.status);
+        var ok = await applyConfPairs(["ZRAM_ENABLE=" + next], {
+          quiet: true,
+          revertOnFail: true,
+          keepDirty: true,
+          successMsg: next === "1" ? undefined : "ZRAM 已关闭，重启后恢复系统默认"
+        });
+        if (!ok && state.status) {
+          state.status.CFG_ZRAM_ENABLE = prev;
+          renderZramControls(state.status);
+        }
+      });
+    });
+
+    function applyZramSize(mb) {
+      if (!state.status) return;
+      var prev = Math.round(num(state.status.CFG_ZRAM_SIZE_MB, 16384));
+      if (mb === prev) {
+        toast("ZRAM 容量已是 " + fmtZramSize(mb));
+        return;
+      }
+      var enabled = state.status.CFG_ZRAM_ENABLE === "1";
+      var isPreset = [10240, 12288, 16384, 20480, 24576].indexOf(mb) >= 0;
+      state.zramCustomOpen = !isPreset;
+      state.status.CFG_ZRAM_SIZE_MB = String(mb);
+      renderZramControls(state.status);
+      enqueueMutation(async function () {
+        var ok = await applyConfPairs(["ZRAM_SIZE_MB=" + mb], {
+          quiet: true,
+          revertOnFail: true,
+          keepDirty: true,
+          successMsg: enabled ? undefined : ("ZRAM 容量已保存为 " + fmtZramSize(mb) + "，开启后应用")
+        });
+        if (!ok && state.status) {
+          state.status.CFG_ZRAM_SIZE_MB = String(prev);
+          renderZramControls(state.status);
+        }
+      });
+    }
+
+    (function bindZramSizeGroup() {
+      var group = $("zramSizeGroup");
+      if (!group) return;
+      group.addEventListener("click", function (e) {
+        var btn = e.target && e.target.closest ? e.target.closest("[data-zram-mb]") : null;
+        if (!btn || !group.contains(btn)) return;
+        var v = btn.getAttribute("data-zram-mb");
+        if (v === "custom") {
+          state.zramCustomOpen = true;
+          if (state.status) renderZramControls(state.status);
+          var inp = $("inZramSize");
+          if (inp) { inp.focus(); inp.select(); }
+          return;
+        }
+        var mb = Number(v);
+        if (!isFinite(mb) || mb < 256 || mb > 32768) return;
+        applyZramSize(mb);
+      });
+    })();
+
+    onEl("zramSizeApplyBtn", "click", function () {
+      var inp = $("inZramSize");
+      if (!inp) return;
+      var v = parseInt(inp.value, 10);
+      if (!isFinite(v) || v < 256 || v > 32768) {
+        toast("ZRAM 容量需为 256–32768 MB 的整数");
+        inp.focus();
+        return;
+      }
+      applyZramSize(v);
+    });
+    onEl("inZramSize", "keydown", function (e) {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        if ($("zramSizeApplyBtn")) $("zramSizeApplyBtn").click();
+      }
+    });
+
+    onEl("zramAlgoSelect", "change", function () {
+      var val = String(this.value || "");
+      if (!/^[A-Za-z0-9_-]{1,24}$/.test(val)) {
+        toast("无效的压缩算法名称");
+        return;
+      }
+      if (!state.status || val === state.status.CFG_ZRAM_ALGO) return;
+      var prev = state.status.CFG_ZRAM_ALGO || "zstd";
+      var enabled = state.status.CFG_ZRAM_ENABLE === "1";
+      state.status.CFG_ZRAM_ALGO = val;
+      enqueueMutation(async function () {
+        var ok = await applyConfPairs(["ZRAM_ALGO=" + val], {
+          quiet: true,
+          revertOnFail: true,
+          keepDirty: true,
+          successMsg: enabled ? undefined : ("压缩算法已保存为 " + val + "，开启后应用")
+        });
+        if (!ok && state.status) {
+          state.status.CFG_ZRAM_ALGO = prev;
+          state.zramAlgoSig = "";
+          renderZramControls(state.status);
+        }
+      });
+    });
+
     // Tab 2 内核钩子配置开关：写 menghua_ace5pro.conf，由运行中的 menghua_ace5pro_power_policy.sh 热同步，不直接裸写内核节点
     function enqueueHookToggle(switchId, cfgKey, confKey, extraPairs) {
       return enqueueMutation(async function () {
@@ -2565,7 +3205,7 @@
 
     onEl("resetConfBtn", "click", function () {
       if (state.busy) return;
-      openModal("恢复默认配置", "将把 menghua_ace5pro.conf 重置为默认参数（一加 Ace 5 Pro 性能档：UFCS 4560mV / PPS 4550mV / 55W PPS 开关开启 / 2.8V 关机 / 50.0°C 温控 / 触控 360Hz；55W 的硬前提是已刷入配套 DTBO；无可用 ko 时自动降级为 PPS 4480mV、PPS 封顶 3A、温控 43.0°C；触控 XML 开关变更需重启生效）。确认重置？", function () {
+      openModal("恢复默认配置", "将把 menghua_ace5pro.conf 重置为默认参数（一加 Ace 5 Pro 性能档：UFCS 4560mV / PPS 4550mV / 55W PPS 开关开启 / 2.8V 关机 / 50.0°C 温控 / 触控 360Hz / 媒体音量 30 阶 / ZRAM 关闭；55W 的硬前提是已刷入配套 DTBO；无可用 ko 时自动降级为 PPS 4480mV、PPS 封顶 3A、温控 43.0°C；触控 XML 与音量档位变更需重启生效）。确认重置？", function () {
         enqueueMutation(async function () {
           setBusy(true);
           mutationGen++;
@@ -2578,7 +3218,9 @@
               return;
             }
             setDirty(false);
-            if (kv.DEFERRED_HIGH_TEMP === "1") {
+            if (kv.VOLUME_REBOOT_REQUIRED === "1") {
+              toast("已恢复默认配置；媒体音量 30 阶将在重启后生效");
+            } else if (kv.DEFERRED_HIGH_TEMP === "1") {
               toast("已恢复默认配置；当前处于高温退回原厂状态，降温恢复后自动生效");
             } else if (kv.REPLUG_REQUIRED === "1") {
               toast("已恢复默认配置，请物理重新拔插充电器使其生效");
@@ -2848,7 +3490,9 @@
     tryFullscreen();
   }, { passive: true });
 
+  initUiStyle();
   initTheme();
+  initAccent();
   bindEvents();
   bindSwipe();
   loadStatus(true).catch(function () {});

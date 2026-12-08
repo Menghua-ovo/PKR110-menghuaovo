@@ -1,0 +1,910 @@
+/* ==========================================================================
+   梦华 Ace 5 Pro 工具箱 · Material 3 风格层
+   仅在 <html data-ui-style="material"> 时生效；MIUIX 仍由 style.css 提供。
+   ========================================================================== */
+
+html[data-ui-style="material"] {
+  color-scheme: light;
+
+  /* Material 3 color tokens (light) */
+  --md-primary: color-mix(in srgb, var(--accent-base, #0b57d0) 82%, #000);
+  --md-on-primary: #ffffff;
+  --md-primary-container: color-mix(in srgb, var(--accent-base, #0b57d0) 26%, #ffffff);
+  --md-on-primary-container: color-mix(in srgb, var(--accent-base, #0b57d0) 55%, #000);
+  --md-secondary-container: color-mix(in srgb, var(--accent-base, #c2e7ff) 22%, #ffffff);
+  --md-on-secondary-container: color-mix(in srgb, var(--accent-base, #001d35) 78%, #000);
+  --md-surface: #f8fafd;
+  --md-surface-container-lowest: #ffffff;
+  --md-surface-container-low: #f8fafd;
+  --md-surface-container: #f0f4f9;
+  --md-surface-container-high: #e9eef6;
+  --md-surface-container-highest: #e1e6ed;
+  --md-on-surface: #1f1f1f;
+  --md-on-surface-variant: #444746;
+  --md-outline: #747775;
+  --md-outline-variant: #c4c7c5;
+  --md-error: #b3261e;
+  --md-error-container: #f9dedc;
+  --md-on-error-container: #410e0b;
+  --md-success: #146c2e;
+  --md-success-container: #c4eed0;
+  --md-warning: #8f4c00;
+  --md-warning-container: #ffdcc2;
+  --md-info: #00639b;
+  --md-tertiary: #7c4dff;
+  --md-inverse-surface: #303030;
+  --md-inverse-on-surface: #f2f2f2;
+  --md-card-border: rgba(0, 0, 0, 0.05);
+  --md-hero-tile: rgba(255, 255, 255, 0.58);
+
+  /* Map the existing MIUIX variables onto Material tokens */
+  --mx-bg: var(--md-surface);
+  --mx-surface: var(--md-surface-container-lowest);
+  --mx-surface-2: var(--md-surface-container);
+  --mx-surface-3: var(--md-surface-container-highest);
+  --mx-text: var(--md-on-surface);
+  --mx-text-sec: var(--md-on-surface-variant);
+  --mx-text-muted: var(--md-outline);
+  --mx-divider: var(--md-outline-variant);
+  --mx-border: var(--md-card-border);
+  --mx-primary: var(--md-primary);
+  --mx-primary-press: color-mix(in srgb, var(--md-primary) 82%, #000);
+  --mx-primary-tint: var(--md-primary-container);
+  --mx-primary-text: var(--md-primary);
+  --mx-green: var(--md-success);
+  --mx-green-tint: var(--md-success-container);
+  --mx-amber: var(--md-warning);
+  --mx-amber-tint: var(--md-warning-container);
+  --mx-curr: var(--md-info);
+  --mx-soc: var(--md-tertiary);
+  --mx-red: var(--md-error);
+  --mx-red-tint: var(--md-error-container);
+  --mx-nav-bg: var(--md-surface-container);
+  --mx-nav-border: var(--md-outline-variant);
+  --mx-shadow-card: none;
+  --mx-shadow-float: 0 4px 12px rgba(0, 0, 0, 0.12);
+  --radius-card: 16px;
+  --radius-inner: 12px;
+  --radius-btn: 20px;
+}
+
+html[data-ui-style="material"][data-theme="dark"] {
+  color-scheme: dark;
+
+  --md-primary: color-mix(in srgb, var(--accent-base, #a8c7fa) 68%, #ffffff);
+  --md-on-primary: #062e6f;
+  --md-primary-container: color-mix(in srgb, var(--accent-base, #a8c7fa) 30%, #101214);
+  --md-on-primary-container: color-mix(in srgb, var(--accent-base, #a8c7fa) 26%, #ffffff);
+  --md-secondary-container: color-mix(in srgb, var(--accent-base, #a8c7fa) 34%, #101214);
+  --md-on-secondary-container: color-mix(in srgb, var(--accent-base, #a8c7fa) 52%, #ffffff);
+  --md-surface: #131314;
+  --md-surface-container-lowest: #0e0e0e;
+  --md-surface-container-low: #1a1b1c;
+  --md-surface-container: #1e1f20;
+  --md-surface-container-high: #282a2c;
+  --md-surface-container-highest: #333537;
+  --md-on-surface: #e3e3e3;
+  --md-on-surface-variant: #c4c7c5;
+  --md-outline: #8e918f;
+  --md-outline-variant: #444746;
+  --md-error: #f2b8b5;
+  --md-error-container: #8c1d18;
+  --md-on-error-container: #f9dedc;
+  --md-success: #6dd58c;
+  --md-success-container: #0f5223;
+  --md-warning: #ffb77c;
+  --md-warning-container: #6b3a00;
+  --md-info: #7fcfff;
+  --md-tertiary: #cfbcff;
+  --md-inverse-surface: #e3e3e3;
+  --md-inverse-on-surface: #303030;
+  --md-card-border: rgba(255, 255, 255, 0.07);
+  --md-hero-tile: rgba(255, 255, 255, 0.08);
+  --mx-primary-press: color-mix(in srgb, var(--md-primary) 56%, #ffffff);
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-ui-style="material"]:not([data-theme="light"]) {
+    color-scheme: dark;
+
+    --md-primary: color-mix(in srgb, var(--accent-base, #a8c7fa) 68%, #ffffff);
+    --md-on-primary: #062e6f;
+    --md-primary-container: color-mix(in srgb, var(--accent-base, #a8c7fa) 34%, #101214);
+    --md-on-primary-container: color-mix(in srgb, var(--accent-base, #a8c7fa) 52%, #ffffff);
+    --md-secondary-container: #004a77;
+    --md-on-secondary-container: #c2e7ff;
+    --md-surface: #131314;
+    --md-surface-container-lowest: #0e0e0e;
+    --md-surface-container-low: #1a1b1c;
+    --md-surface-container: #1e1f20;
+    --md-surface-container-high: #282a2c;
+    --md-surface-container-highest: #333537;
+    --md-on-surface: #e3e3e3;
+    --md-on-surface-variant: #c4c7c5;
+    --md-outline: #8e918f;
+    --md-outline-variant: #444746;
+    --md-error: #f2b8b5;
+    --md-error-container: #8c1d18;
+    --md-on-error-container: #f9dedc;
+    --md-success: #6dd58c;
+    --md-success-container: #0f5223;
+    --md-warning: #ffb77c;
+    --md-warning-container: #6b3a00;
+    --md-info: #7fcfff;
+    --md-tertiary: #cfbcff;
+    --md-inverse-surface: #e3e3e3;
+    --md-inverse-on-surface: #303030;
+    --md-card-border: rgba(255, 255, 255, 0.07);
+    --md-hero-tile: rgba(255, 255, 255, 0.08);
+    --mx-primary-press: color-mix(in srgb, var(--md-primary) 56%, #ffffff);
+  }
+}
+
+/* ---------- 基础排版 ---------- */
+html[data-ui-style="material"] body {
+  font-family: Roboto, "Noto Sans SC", "PingFang SC", -apple-system, BlinkMacSystemFont, sans-serif;
+  background: var(--md-surface);
+  color: var(--md-on-surface);
+}
+
+html[data-ui-style="material"] .app {
+  max-width: 520px;
+}
+
+/* ---------- 顶部 App Bar ---------- */
+html[data-ui-style="material"] .topbar {
+  background: var(--md-surface);
+  border-bottom: 1px solid var(--md-outline-variant);
+  padding: calc(10px + var(--top-inset)) 16px 10px;
+  gap: 10px;
+}
+
+html[data-ui-style="material"] .topbar-left {
+  gap: 12px;
+}
+
+html[data-ui-style="material"] .mht-badge {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+  font-size: 13px;
+}
+
+html[data-ui-style="material"] .title-wrap h1 {
+  font-size: 17px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+html[data-ui-style="material"] .subtitle {
+  font-size: 12px;
+  color: var(--md-on-surface-variant);
+}
+
+html[data-ui-style="material"] .icon-btn {
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--md-on-surface-variant);
+}
+
+html[data-ui-style="material"] .icon-btn:active {
+  background: var(--md-surface-container-high);
+  transform: none;
+}
+
+html[data-ui-style="material"] .icon-btn svg {
+  width: 20px;
+  height: 20px;
+}
+
+html[data-ui-style="material"] .status-pill {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: var(--md-surface-container-high);
+  color: var(--md-on-surface-variant);
+  font-size: 12px;
+}
+
+html[data-ui-style="material"] .status-pill.ok {
+  background: var(--md-success-container);
+  color: var(--md-success);
+}
+
+html[data-ui-style="material"] .status-pill.warn {
+  background: var(--md-warning-container);
+  color: var(--md-warning);
+}
+
+html[data-ui-style="material"] .status-pill.danger {
+  background: var(--md-error-container);
+  color: var(--md-error);
+}
+
+html[data-ui-style="material"] .status-pill.offline {
+  background: var(--md-surface-container-high);
+  color: var(--md-on-surface-variant);
+}
+
+/* ---------- 通知条 ---------- */
+html[data-ui-style="material"] .notice {
+  border-radius: 12px;
+  background: var(--md-surface-container-high);
+  color: var(--md-on-surface);
+  padding: 12px 14px;
+  font-size: 13px;
+}
+
+html[data-ui-style="material"] .notice.warn {
+  background: var(--md-warning-container);
+  color: var(--md-warning);
+}
+
+html[data-ui-style="material"] .notice.danger {
+  background: var(--md-error-container);
+  color: var(--md-error);
+}
+
+html[data-ui-style="material"] .notice.ok {
+  background: var(--md-success-container);
+  color: var(--md-success);
+}
+
+html[data-ui-style="material"] .notice-ico span {
+  color: var(--md-surface);
+}
+
+/* ---------- 卡片 ---------- */
+html[data-ui-style="material"] .tab-panel {
+  padding: 12px 16px calc(96px + var(--bottom-inset));
+}
+
+html[data-ui-style="material"] .miuix-card {
+  background: var(--md-surface-container-lowest);
+  border: 1px solid var(--md-card-border);
+  border-radius: 16px;
+  box-shadow: none;
+  padding: 16px;
+  margin-bottom: 12px;
+}
+
+html[data-ui-style="material"] .miuix-card.list-card {
+  padding: 16px 0 8px;
+}
+
+html[data-ui-style="material"] .miuix-card.list-card .card-head {
+  padding: 0 16px 8px;
+}
+
+html[data-ui-style="material"] .miuix-card.danger-outline {
+  border-color: var(--md-error);
+}
+
+html[data-ui-style="material"] .card-head {
+  margin-bottom: 14px;
+}
+
+html[data-ui-style="material"] .card-head h2 {
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+html[data-ui-style="material"] .card-head p {
+  font-size: 13px;
+  color: var(--md-on-surface-variant);
+  line-height: 1.45;
+}
+
+html[data-ui-style="material"] .accordion-chev {
+  background: var(--md-surface-container);
+  color: var(--md-on-surface-variant);
+}
+
+html[data-ui-style="material"] .badge {
+  border-radius: 8px;
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+  font-weight: 500;
+}
+
+html[data-ui-style="material"] .text-btn {
+  color: var(--md-primary);
+  font-weight: 500;
+}
+
+html[data-ui-style="material"] .text-btn:active:not(:disabled) {
+  background: var(--md-primary-container);
+}
+
+/* ---------- 总览 Hero ---------- */
+html[data-ui-style="material"] .hero-card {
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+  border: 0;
+  border-radius: 24px;
+  padding: 20px;
+}
+
+html[data-ui-style="material"] .hero-kicker {
+  color: var(--md-on-primary-container);
+  opacity: 0.72;
+}
+
+html[data-ui-style="material"] .hero-num {
+  font-size: 48px;
+  font-weight: 400;
+  letter-spacing: -2px;
+}
+
+html[data-ui-style="material"] .hero-unit {
+  color: var(--md-on-primary-container);
+  opacity: 0.72;
+}
+
+html[data-ui-style="material"] .hero-card .chip {
+  background: var(--md-hero-tile);
+  color: var(--md-on-primary-container);
+  border: 0;
+  border-radius: 8px;
+}
+
+html[data-ui-style="material"] .hero-card .chip.accent {
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+}
+
+html[data-ui-style="material"] .soc-ring {
+  background: conic-gradient(var(--md-primary) calc(var(--soc, 0) * 1%), rgba(255, 255, 255, 0.42) 0);
+}
+
+html[data-ui-style="material"] .soc-ring-inner {
+  background: var(--md-primary-container);
+}
+
+html[data-ui-style="material"] .soc-ring-inner b {
+  color: var(--md-on-primary-container);
+}
+
+html[data-ui-style="material"] .soc-ring-inner small {
+  color: var(--md-on-primary-container);
+  opacity: 0.65;
+}
+
+html[data-ui-style="material"] .hero-card .tele-item {
+  background: var(--md-hero-tile);
+}
+
+html[data-ui-style="material"] .hero-card .tele-item span,
+html[data-ui-style="material"] .hero-card .tele-item b,
+html[data-ui-style="material"] .hero-card .tele-item b small {
+  color: var(--md-on-primary-container);
+}
+
+html[data-ui-style="material"] .hero-card .tele-item span,
+html[data-ui-style="material"] .hero-card .tele-item b small {
+  opacity: 0.7;
+}
+
+/* ---------- 遥测格 / KV ---------- */
+html[data-ui-style="material"] .tele-item {
+  background: var(--md-surface-container);
+  border-radius: 12px;
+  padding: 12px;
+}
+
+html[data-ui-style="material"] .tele-item span {
+  font-size: 12px;
+  color: var(--md-on-surface-variant);
+}
+
+html[data-ui-style="material"] .tele-item b {
+  font-size: 15px;
+  font-weight: 500;
+}
+
+html[data-ui-style="material"] .kv-cell {
+  background: var(--md-surface-container);
+  border-radius: 12px;
+  padding: 12px;
+}
+
+html[data-ui-style="material"] .kv-cell span {
+  font-size: 12px;
+  color: var(--md-on-surface-variant);
+}
+
+html[data-ui-style="material"] .kv-cell b {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/* ---------- 设置行 ---------- */
+html[data-ui-style="material"] .miuix-row {
+  padding: 16px;
+  border-top: 1px solid var(--md-outline-variant);
+}
+
+html[data-ui-style="material"] .miuix-row.compact {
+  padding: 14px 0;
+  margin-top: 4px;
+}
+
+html[data-ui-style="material"] .row-text b {
+  font-size: 16px;
+  font-weight: 400;
+}
+
+html[data-ui-style="material"] .row-text span {
+  font-size: 13px;
+  color: var(--md-on-surface-variant);
+}
+
+html[data-ui-style="material"] .node-pill {
+  border-radius: 8px;
+  background: var(--md-surface-container-high);
+  color: var(--md-on-surface-variant);
+  font-weight: 500;
+}
+
+html[data-ui-style="material"] .node-pill.ok {
+  background: var(--md-success-container);
+  color: var(--md-success);
+}
+
+html[data-ui-style="material"] .node-pill.warn {
+  background: var(--md-warning-container);
+  color: var(--md-warning);
+}
+
+/* ---------- Material 3 Switch ---------- */
+html[data-ui-style="material"] .miuix-switch {
+  width: 52px;
+  height: 32px;
+  background: var(--md-surface-container-highest);
+  border: 2px solid var(--md-outline);
+}
+
+html[data-ui-style="material"] .miuix-switch span {
+  top: 2px;
+  left: 2px;
+  width: 24px;
+  height: 24px;
+  background: var(--md-outline);
+  box-shadow: none;
+}
+
+html[data-ui-style="material"] .miuix-switch.on {
+  background: var(--md-primary);
+  border-color: var(--md-primary);
+}
+
+html[data-ui-style="material"] .miuix-switch.on span {
+  transform: translateX(20px);
+  background: var(--md-on-primary);
+}
+
+/* ---------- 按钮 ---------- */
+html[data-ui-style="material"] .miuix-btn {
+  min-height: 40px;
+  border-radius: 20px;
+  padding: 10px 20px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+html[data-ui-style="material"] .miuix-btn.small {
+  min-height: 36px;
+  border-radius: 18px;
+  padding: 8px 16px;
+  font-size: 13px;
+}
+
+html[data-ui-style="material"] .miuix-btn.primary {
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+}
+
+html[data-ui-style="material"] .miuix-btn.tinted {
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+}
+
+html[data-ui-style="material"] .miuix-btn.neutral {
+  background: transparent;
+  color: var(--md-primary);
+  border: 1px solid var(--md-outline);
+}
+
+html[data-ui-style="material"] .miuix-btn.danger-tinted {
+  background: var(--md-error-container);
+  color: var(--md-on-error-container);
+}
+
+html[data-ui-style="material"] .miuix-btn:active:not(:disabled) {
+  transform: none;
+  filter: brightness(0.94);
+}
+
+/* ---------- 表单 ---------- */
+html[data-ui-style="material"] .field span {
+  font-size: 12px;
+  color: var(--md-on-surface-variant);
+}
+
+html[data-ui-style="material"] .field input {
+  background: var(--md-surface-container-high);
+  border: 1px solid transparent;
+  border-radius: 12px 12px 4px 4px;
+  padding: 12px;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+html[data-ui-style="material"] .field input:focus {
+  border-color: var(--md-primary);
+  box-shadow: inset 0 -2px 0 var(--md-primary);
+}
+
+html[data-ui-style="material"] .field input:disabled {
+  opacity: 0.38;
+}
+
+/* ---------- Chips / 分段控件 ---------- */
+html[data-ui-style="material"] .chip {
+  border-radius: 8px;
+  border: 1px solid var(--md-outline-variant);
+  background: transparent;
+  color: var(--md-on-surface-variant);
+}
+
+html[data-ui-style="material"] .chip.accent {
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+  border-color: transparent;
+}
+
+html[data-ui-style="material"] .chip-btn {
+  border-radius: 8px;
+  border: 1px solid var(--md-outline-variant);
+  background: transparent;
+  color: var(--md-on-surface-variant);
+  font-weight: 500;
+}
+
+html[data-ui-style="material"] .chip-btn.active {
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+  border-color: transparent;
+}
+
+html[data-ui-style="material"] .touch-rate-group {
+  gap: 0;
+  border: 1px solid var(--md-outline);
+  border-radius: 20px;
+  overflow: hidden;
+}
+
+html[data-ui-style="material"] .touch-rate-group .chip-btn {
+  border: 0;
+  border-right: 1px solid var(--md-outline);
+  border-radius: 0;
+  padding: 10px 8px;
+}
+
+html[data-ui-style="material"] .touch-rate-group .chip-btn:last-child {
+  border-right: 0;
+}
+
+html[data-ui-style="material"] .touch-rate-group .chip-btn.active {
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+}
+
+html[data-ui-style="material"] .touch-custom-row input {
+  background: var(--md-surface-container-high);
+  border-radius: 12px 12px 4px 4px;
+}
+
+html[data-ui-style="material"] .touch-custom-row input:focus {
+  box-shadow: inset 0 -2px 0 var(--md-primary);
+}
+
+/* ---------- 界面风格切换 ---------- */
+html[data-ui-style="material"] .style-segmented {
+  gap: 0;
+  padding: 0;
+  border: 1px solid var(--md-outline);
+  border-radius: 20px;
+  overflow: hidden;
+  background: transparent;
+}
+
+html[data-ui-style="material"] .style-seg-btn {
+  border-radius: 0;
+  border-right: 1px solid var(--md-outline);
+  padding: 10px 12px;
+  font-weight: 500;
+}
+
+html[data-ui-style="material"] .style-seg-btn:last-child {
+  border-right: 0;
+}
+
+html[data-ui-style="material"] .style-seg-btn.active {
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+  box-shadow: none;
+}
+
+/* ---------- 图表 / 日志 / 节点 ---------- */
+html[data-ui-style="material"] .csv-stats span {
+  background: var(--md-surface-container);
+  border-radius: 8px;
+  color: var(--md-on-surface-variant);
+}
+
+html[data-ui-style="material"] .csv-chart-wrap,
+html[data-ui-style="material"] .csv-detail-chart-wrap,
+html[data-ui-style="material"] .csv-detail-readout {
+  background: var(--md-surface-container);
+  border-radius: 12px;
+}
+
+html[data-ui-style="material"] .node-item {
+  background: var(--md-surface-container);
+  border-radius: 12px;
+}
+
+html[data-ui-style="material"] .node-item.forced {
+  background: var(--md-primary-container);
+}
+
+html[data-ui-style="material"] .node-item.forced .node-meta b {
+  color: var(--md-on-primary-container);
+}
+
+html[data-ui-style="material"] .log-pre {
+  background: var(--md-surface-container);
+  border-radius: 12px;
+  font-size: 11.5px;
+}
+
+html[data-ui-style="material"] .mx-row {
+  background: var(--md-surface-container);
+  border-radius: 12px;
+}
+
+html[data-ui-style="material"] .mx-row__title {
+  font-size: 16px;
+  font-weight: 400;
+}
+
+html[data-ui-style="material"] .mx-row__summary {
+  font-size: 13px;
+  color: var(--md-on-surface-variant);
+}
+
+/* ---------- 底部 NavigationBar ---------- */
+html[data-ui-style="material"] .floating-nav {
+  left: 0;
+  bottom: 0;
+  transform: none;
+  width: 100%;
+  height: calc(80px + var(--bottom-inset));
+  padding: 8px 12px calc(8px + var(--bottom-inset));
+  border: 0;
+  border-top: 1px solid var(--md-outline-variant);
+  border-radius: 0;
+  background: var(--md-surface-container);
+  box-shadow: none;
+}
+
+html[data-ui-style="material"] .nav-item {
+  border-radius: 0;
+  color: var(--md-on-surface-variant);
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+html[data-ui-style="material"] .nav-item svg {
+  width: 24px;
+  height: 24px;
+}
+
+html[data-ui-style="material"] .nav-item::before {
+  inset: 4px auto auto 50%;
+  width: 64px;
+  height: 32px;
+  border-radius: 16px;
+  transform: translateX(-50%) scale(0.9);
+  background: transparent;
+}
+
+html[data-ui-style="material"] .nav-item.active::before {
+  opacity: 1;
+  transform: translateX(-50%) scale(1);
+  background: var(--md-secondary-container);
+}
+
+html[data-ui-style="material"] .nav-item.active {
+  color: var(--md-on-secondary-container);
+}
+
+/* ---------- 保存栏 ---------- */
+html[data-ui-style="material"] .save-bar {
+  bottom: calc(88px + var(--bottom-inset));
+  border-radius: 16px;
+  background: var(--md-surface-container-high);
+  color: var(--md-on-surface);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
+  padding: 8px 8px 8px 16px;
+}
+
+html[data-ui-style="material"] .save-bar span {
+  color: var(--md-on-surface);
+  font-weight: 500;
+}
+
+/* ---------- 弹窗 / 底部弹层 ---------- */
+html[data-ui-style="material"] .modal-backdrop {
+  background: rgba(0, 0, 0, 0.32);
+  backdrop-filter: blur(2px);
+}
+
+html[data-ui-style="material"] .miuix-dialog {
+  border-radius: 28px;
+  background: var(--md-surface-container-high);
+  padding: 24px 20px 20px;
+}
+
+html[data-ui-style="material"] .miuix-dialog h3 {
+  font-size: 20px;
+  font-weight: 500;
+}
+
+html[data-ui-style="material"] .miuix-dialog p {
+  font-size: 14px;
+  color: var(--md-on-surface-variant);
+}
+
+html[data-ui-style="material"] .csv-modal-sheet {
+  border-radius: 28px;
+  background: var(--md-surface-container-low);
+  border: 0;
+}
+
+html[data-ui-style="material"] .csv-modal-kicker {
+  border-radius: 8px;
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+}
+
+html[data-ui-style="material"] .series-chip {
+  border-radius: 8px;
+}
+
+html[data-ui-style="material"] .close-pill {
+  background: var(--md-surface-container-high);
+  color: var(--md-on-surface-variant);
+}
+
+html[data-ui-style="material"] .close-pill.danger-pill {
+  background: var(--md-error-container);
+  color: var(--md-on-error-container);
+}
+
+html[data-ui-style="material"] .mx-sheet {
+  border-radius: 28px 28px 0 0;
+  background: var(--md-surface-container-low);
+}
+
+html[data-ui-style="material"] .mx-sheet__title {
+  font-size: 20px;
+  font-weight: 500;
+}
+
+html[data-ui-style="material"] .mx-opt {
+  border-radius: 12px;
+}
+
+html[data-ui-style="material"] .mx-opt:active {
+  background: var(--md-surface-container);
+}
+
+html[data-ui-style="material"] .toast {
+  border-radius: 4px;
+  background: var(--md-inverse-surface);
+  color: var(--md-inverse-on-surface);
+}
+
+html[data-ui-style="material"] .busybar span {
+  background: linear-gradient(90deg, transparent, var(--md-primary), transparent);
+}
+
+/* ---------- 小屏适配 ---------- */
+@media (max-width: 380px) {
+  html[data-ui-style="material"] .title-wrap h1 {
+    font-size: 19px;
+  }
+
+  html[data-ui-style="material"] .topbar {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  html[data-ui-style="material"] .icon-btn {
+    width: 36px;
+    height: 36px;
+  }
+}
+
+/* ---------- 状态模块 / 设置 / 关于 ---------- */
+html[data-ui-style="material"] .status-tile {
+  background: var(--md-surface-container);
+  border-radius: 12px;
+  border-color: transparent;
+}
+
+html[data-ui-style="material"] .status-tile.ok {
+  background: var(--md-success-container);
+  border-color: transparent;
+}
+
+html[data-ui-style="material"] .status-tile.warn {
+  background: var(--md-warning-container);
+  border-color: transparent;
+}
+
+html[data-ui-style="material"] .status-tile.danger {
+  background: var(--md-error-container);
+  border-color: transparent;
+}
+
+html[data-ui-style="material"] .status-tile.ok .status-tile-head,
+html[data-ui-style="material"] .status-tile.ok .status-tile-main,
+html[data-ui-style="material"] .status-tile.ok .status-tile-sub {
+  color: var(--md-on-primary-container);
+}
+
+html[data-ui-style="material"] .status-tile.warn .status-tile-head,
+html[data-ui-style="material"] .status-tile.warn .status-tile-main,
+html[data-ui-style="material"] .status-tile.warn .status-tile-sub {
+  color: var(--md-on-surface);
+}
+
+html[data-ui-style="material"] .status-tile.ok .status-dot,
+html[data-ui-style="material"] .status-tile.warn .status-dot,
+html[data-ui-style="material"] .status-tile.danger .status-dot {
+  box-shadow: none;
+}
+
+html[data-ui-style="material"] .mx-select {
+  background-color: var(--md-surface-container-high);
+  border-color: transparent;
+  border-radius: 12px 12px 4px 4px;
+}
+
+html[data-ui-style="material"] .mx-select:focus {
+  outline: none;
+  box-shadow: inset 0 -2px 0 var(--md-primary);
+}
+
+html[data-ui-style="material"] .about-logo {
+  border-radius: 14px;
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+}
+
+html[data-ui-style="material"] .about-link {
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+  border-radius: 12px;
+}
+

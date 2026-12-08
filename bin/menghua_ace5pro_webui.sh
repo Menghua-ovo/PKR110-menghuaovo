@@ -230,6 +230,9 @@ cmd_status() {
     local latest_csv="" csv_info="" last_target=0 last_note="" timer_count=0 ctl_phase="idle" term_active=0 ht_active=0 ht_hold=0 plc_active=0 plc_status=""
     local ko_fb=0 eff_thermal=0 eff_sp=0 eff_pps_sp=0 eff_fv=0
     local TOUCH_PID=0 touch_avail=0 touch_en=1 touch_rate=360 touch_applied=0 touch_note=""
+    local media_cfg=30 media_raw="" media_active=0 media_managed=0
+    local zram_sup=0 zram_on=0 zram_swap=0 zram_mb=0 zram_algo="" zram_algos="" zram_managed=0
+    local csv_sessions=0
 
     if [ -f "$PROP" ]; then
         while IFS='=' read -r k v || [ -n "$k" ]; do
@@ -298,6 +301,32 @@ EOF
     if [ "$TOUCH_PID" = "0" ] && [ "$touch_avail" = "1" ]; then
         touch_note="loop_not_running"
     fi
+
+    # 媒体音量：CFG 为总档位；ACTIVE 为当前系统属性值 + 1（未设置时为 0）
+    media_cfg=$MEDIA_VOLUME_STEPS
+    media_raw=$(getprop ro.config.media_vol_steps 2>/dev/null | tr -d '\r ')
+    case "$media_raw" in
+        ''|*[!0-9]*) media_raw="" ;;
+        *) media_active=$((media_raw + 1)) ;;
+    esac
+    [ -f "$MODDIR/system.prop" ] && media_managed=1
+
+    # ZRAM 运行态（算法列表来自本机内核的 comp_algorithm，自动检测）
+    zram_on=$ZRAM_ENABLE
+    if zram_supported; then zram_sup=1; fi
+    zram_mb=$(zram_current_mb)
+    zram_algo=$(zram_active_algo)
+    zram_algos=$(zram_available_algos)
+    if zram_swap_active; then zram_swap=1; fi
+    if [ "$zram_on" = "1" ] && [ "$zram_swap" = "1" ] && [ "$zram_mb" = "$ZRAM_SIZE_MB" ] && \
+       { [ "$zram_algo" = "$ZRAM_ALGO" ] || ! zram_algo_supported "$ZRAM_ALGO"; }; then
+        zram_managed=1
+    fi
+
+    csv_sessions=$(list_csv_files 0 | wc -l 2>/dev/null)
+    trim_str "$csv_sessions"
+    csv_sessions=${_ts%%[[:space:]]*}
+    is_num "$csv_sessions" || csv_sessions=0
 
     cap_for_proto "$chgtype" "$adp_pw" "$cpa_pw" "$CAP_MAX" "$PPS_CAP_MAX" || true
     dyn_cap=${_proto_cap:-0}
@@ -561,6 +590,20 @@ EOF
     echo "TOUCH_APPLIED=$touch_applied"
     echo "TOUCH_LOOP_PID=$TOUCH_PID"
     echo "TOUCH_NOTE=${touch_note:-}"
+    echo "CFG_MEDIA_VOLUME_STEPS=$media_cfg"
+    echo "MEDIA_VOLUME_ACTIVE=$media_active"
+    echo "MEDIA_VOLUME_RAW=${media_raw:-}"
+    echo "MEDIA_VOLUME_PROP_MANAGED=$media_managed"
+    echo "CFG_ZRAM_ENABLE=$zram_on"
+    echo "CFG_ZRAM_ALGO=$ZRAM_ALGO"
+    echo "CFG_ZRAM_SIZE_MB=$ZRAM_SIZE_MB"
+    echo "ZRAM_SUPPORTED=$zram_sup"
+    echo "ZRAM_ACTIVE=$zram_swap"
+    echo "ZRAM_SIZE_ACTIVE_MB=$zram_mb"
+    echo "ZRAM_ALGO_ACTIVE=${zram_algo:-}"
+    echo "ZRAM_AVAILABLE_ALGOS=${zram_algos:-}"
+    echo "ZRAM_MANAGED=$zram_managed"
+    echo "CSV_SESSIONS=$csv_sessions"
 }
 
 emit_nodes_body() {
@@ -755,6 +798,9 @@ cmd_set_conf() {
     local old_ufcs=$UFCS_ENABLE old_vooc=$VOOC_ENABLE old_pps=$PPS_ENABLE old_pps55=$PPS_55W_ENABLE
     local old_shutdown_en=$SHUTDOWN_ENABLE old_shutdown_v=$SHUTDOWN_VOLTAGE
     local old_touch_en=$TOUCH_ENABLE old_touch_rate=$TOUCH_RATE
+    local old_media=$MEDIA_VOLUME_STEPS
+    local old_zram_en=$ZRAM_ENABLE old_zram_algo=$ZRAM_ALGO old_zram_size=$ZRAM_SIZE_MB
+    local vol_changed=0 zram_changed=0 zram_rc=0 zram_fallback=0
     local replug=0 deferred_ht=0 term_active=0 ht_active=0 ht_hold=0
     local SVC_PID=0 ZW_PID=0 CW_PID=0
     local arg k v
@@ -797,6 +843,25 @@ cmd_set_conf() {
         [ -f "$MODDIR/bin/menghua_ace5pro_touch_policy.sh" ] && sh "$MODDIR/bin/menghua_ace5pro_touch_policy.sh" --once >/dev/null 2>&1 || true
     fi
 
+    # 媒体音量：写入模块 system.prop（resetprop 在开机时读取），重启后生效
+    if [ "$MEDIA_VOLUME_STEPS" != "$old_media" ] || { [ "$MEDIA_VOLUME_STEPS" != "0" ] && [ ! -f "$MODDIR/system.prop" ]; }; then
+        vol_changed=1
+        sync_media_volume_prop "$MODDIR/system.prop" >/dev/null 2>&1 || true
+    fi
+
+    # ZRAM：仅在启用且容量/算法变化时立即应用；关闭时保留当前 zram 直到重启
+    if [ "$ZRAM_ENABLE" = "1" ] && \
+       { [ "$ZRAM_ENABLE" != "$old_zram_en" ] || [ "$ZRAM_ALGO" != "$old_zram_algo" ] || [ "$ZRAM_SIZE_MB" != "$old_zram_size" ]; }; then
+        zram_changed=1
+        zram_apply_from_conf
+        zram_rc=$?
+        if [ "$zram_rc" = "0" ] && [ -n "$_zram_applied_algo" ] && [ "$_zram_applied_algo" != "$ZRAM_ALGO" ]; then
+            zram_fallback=1
+            ZRAM_ALGO=$_zram_applied_algo
+            conf_update_keys "ZRAM_ALGO=$ZRAM_ALGO" >/dev/null 2>&1 || true
+        fi
+    fi
+
     find_module_pids "$MODDIR"
     [ "$ZW_PID" != "0" ] && read_log_phase_flags
     ht_hold_status && ht_hold=1
@@ -821,18 +886,21 @@ cmd_set_conf() {
     fi
 
     webui_lock_release
-    printf 'RESULT=ok\nCODE=ok\nREPLUG_REQUIRED=%s\nDEFERRED_HIGH_TEMP=%s\n' "$replug" "$deferred_ht"
+    printf 'RESULT=ok\nCODE=ok\nREPLUG_REQUIRED=%s\nDEFERRED_HIGH_TEMP=%s\nVOLUME_REBOOT_REQUIRED=%s\nZRAM_CHANGED=%s\nZRAM_APPLY_RC=%s\nZRAM_APPLIED_MB=%s\nZRAM_APPLIED_ALGO=%s\nZRAM_FALLBACK=%s\n' \
+        "$replug" "$deferred_ht" "$vol_changed" "$zram_changed" "$zram_rc" "${_zram_applied_mb:-0}" "${_zram_applied_algo:-}" "$zram_fallback"
 }
 
 cmd_reset_conf() {
     webui_lock_acquire || { printf 'RESULT=err\nCODE=lock_busy\nERR=lock_busy\n'; return 1; }
     local old_ufcs=1 old_vooc=1 old_pps=1 replug=0 deferred_ht=0 term_active=0 ht_active=0
+    local old_media=30 vol_changed=0
     local SVC_PID=0 ZW_PID=0 CW_PID=0
     if [ -f "$CONF" ]; then
         conf_parse_file "$CONF"
         old_ufcs=$UFCS_ENABLE
         old_vooc=$VOOC_ENABLE
         old_pps=$PPS_ENABLE
+        old_media=$MEDIA_VOLUME_STEPS
     fi
     if ! conf_write_default "$CONF"; then
         webui_lock_release
@@ -840,6 +908,10 @@ cmd_reset_conf() {
         return 1
     fi
     conf_parse_file "$CONF"
+    if [ "$MEDIA_VOLUME_STEPS" != "$old_media" ] || [ ! -f "$MODDIR/system.prop" ]; then
+        vol_changed=1
+        sync_media_volume_prop "$MODDIR/system.prop" >/dev/null 2>&1 || true
+    fi
     sync_shutdown_voltage "$SHUTDOWN_ENABLE" "$SHUTDOWN_VOLTAGE" || true
     [ -f "$MODDIR/bin/menghua_ace5pro_touch_policy.sh" ] && sh "$MODDIR/bin/menghua_ace5pro_touch_policy.sh" --once >/dev/null 2>&1 || true
     find_module_pids "$MODDIR"
@@ -861,7 +933,8 @@ cmd_reset_conf() {
     fi
 
     webui_lock_release
-    printf 'RESULT=ok\nCODE=ok\nREPLUG_REQUIRED=%s\nDEFERRED_HIGH_TEMP=%s\n' "$replug" "$deferred_ht"
+    printf 'RESULT=ok\nCODE=ok\nREPLUG_REQUIRED=%s\nDEFERRED_HIGH_TEMP=%s\nVOLUME_REBOOT_REQUIRED=%s\nZRAM_CHANGED=0\nZRAM_APPLY_RC=0\n' \
+        "$replug" "$deferred_ht" "$vol_changed"
 }
 
 stop_services_only() {

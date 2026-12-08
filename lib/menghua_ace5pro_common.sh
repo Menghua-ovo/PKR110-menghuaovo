@@ -750,6 +750,10 @@ conf_set_defaults() {
     SHUTDOWN_VOLTAGE=2800
     TOUCH_ENABLE=1
     TOUCH_RATE=360
+    MEDIA_VOLUME_STEPS=30
+    ZRAM_ENABLE=0
+    ZRAM_ALGO=zstd
+    ZRAM_SIZE_MB=16384
 }
 
 # Assign one supported menghua_ace5pro.conf key after type validation.
@@ -759,14 +763,22 @@ conf_set_var() {
     _conf_err_code=""
     _conf_err_detail=""
     case "$k" in
-        UFCS_ENABLE|VOOC_ENABLE|PPS_ENABLE|PPS_55W_ENABLE|FULL_HOOK_ENABLE|LADDER_HOOK_ENABLE|SHUTDOWN_ENABLE|TOUCH_ENABLE)
+        UFCS_ENABLE|VOOC_ENABLE|PPS_ENABLE|PPS_55W_ENABLE|FULL_HOOK_ENABLE|LADDER_HOOK_ENABLE|SHUTDOWN_ENABLE|TOUCH_ENABLE|ZRAM_ENABLE)
             case "$v" in
                 0) eval "$k=0"; return 0 ;;
                 1) eval "$k=1"; return 0 ;;
                 *) _conf_err_code=invalid_value; _conf_err_detail=$k; return 1 ;;
             esac
             ;;
-        THERMAL_TARGET|DERATE_FLOOR_MA|SHELL_TEMP_INJECT_VAL|ENGAGE_MAX_TEMP|ENGAGE_RESUME_TEMP|CAP_MAX|PPS_CAP_MAX|SOC_CV_ONLY|VBAT_CV_ONLY|SETPOINT|PPS_SETPOINT|VOLT_MAX|WARN_ZONE|STOP_ZONE|HARD_RED|FAILSAFE|FAILSAFE_HOLD_TICKS|FAILSAFE_RECOVER_MV|FV_TARGET|FULL_HOOK_MAX_TEMP|LADDER_MV_MARGIN|TIMER_RESET_INTERVAL|TIMER_RESET_SOC|TIMER_RESET_MAX|TIMER_RESET_PULSE_MS|TIMER_RESET_VBAT_MARGIN|MAX_REENGAGE|KP|KI|KD|TERM_CURR|TERM_SOC|RAMP_COARSE_MA|RAMP_COARSE_BELOW_PCT|TERM_COUNT|GAUGE_RATE|VOTABLE_DIV|SHUTDOWN_VOLTAGE|TOUCH_RATE)
+        ZRAM_ALGO)
+            case "$v" in
+                ''|*[!A-Za-z0-9_-]*) _conf_err_code=invalid_value; _conf_err_detail=$k; return 1 ;;
+                *) [ "${#v}" -le 24 ] || { _conf_err_code=invalid_value; _conf_err_detail=$k; return 1; } ;;
+            esac
+            eval "$k=\$v"
+            return 0
+            ;;
+        THERMAL_TARGET|DERATE_FLOOR_MA|SHELL_TEMP_INJECT_VAL|ENGAGE_MAX_TEMP|ENGAGE_RESUME_TEMP|CAP_MAX|PPS_CAP_MAX|SOC_CV_ONLY|VBAT_CV_ONLY|SETPOINT|PPS_SETPOINT|VOLT_MAX|WARN_ZONE|STOP_ZONE|HARD_RED|FAILSAFE|FAILSAFE_HOLD_TICKS|FAILSAFE_RECOVER_MV|FV_TARGET|FULL_HOOK_MAX_TEMP|LADDER_MV_MARGIN|TIMER_RESET_INTERVAL|TIMER_RESET_SOC|TIMER_RESET_MAX|TIMER_RESET_PULSE_MS|TIMER_RESET_VBAT_MARGIN|MAX_REENGAGE|KP|KI|KD|TERM_CURR|TERM_SOC|RAMP_COARSE_MA|RAMP_COARSE_BELOW_PCT|TERM_COUNT|GAUGE_RATE|VOTABLE_DIV|SHUTDOWN_VOLTAGE|TOUCH_RATE|MEDIA_VOLUME_STEPS|ZRAM_SIZE_MB)
             is_num "$v" || { _conf_err_code=invalid_value; _conf_err_detail=$k; return 1; }
             eval "$k=$v"
             return 0
@@ -855,6 +867,21 @@ conf_parse_file() {
     if [ "$SHUTDOWN_VOLTAGE" -lt 2500 ] || [ "$SHUTDOWN_VOLTAGE" -gt 3000 ]; then SHUTDOWN_VOLTAGE=2800; fi
     case "$TOUCH_ENABLE" in 0|1) ;; *) TOUCH_ENABLE=1 ;; esac
     if ! is_num "$TOUCH_RATE" || [ "$TOUCH_RATE" -lt 60 ] || [ "$TOUCH_RATE" -gt 1000 ]; then TOUCH_RATE=360; fi
+    case "$MEDIA_VOLUME_STEPS" in
+        '') MEDIA_VOLUME_STEPS=30 ;;
+        *)
+            if ! is_num "$MEDIA_VOLUME_STEPS" || [ "$MEDIA_VOLUME_STEPS" -gt 100 ] || \
+               { [ "$MEDIA_VOLUME_STEPS" -ne 0 ] && [ "$MEDIA_VOLUME_STEPS" -lt 5 ]; }; then
+                MEDIA_VOLUME_STEPS=30
+            fi
+            ;;
+    esac
+    case "$ZRAM_ENABLE" in 0|1) ;; *) ZRAM_ENABLE=0 ;; esac
+    case "$ZRAM_ALGO" in
+        ''|*[!A-Za-z0-9_-]*) ZRAM_ALGO=zstd ;;
+        *) [ "${#ZRAM_ALGO}" -le 24 ] || ZRAM_ALGO=zstd ;;
+    esac
+    if ! is_num "$ZRAM_SIZE_MB" || [ "$ZRAM_SIZE_MB" -lt 256 ] || [ "$ZRAM_SIZE_MB" -gt 32768 ]; then ZRAM_SIZE_MB=16384; fi
     if [ "$TERM_COUNT" -lt 1 ] || [ "$TERM_COUNT" -gt 10 ]; then TERM_COUNT=3; fi
     if [ "$GAUGE_RATE" -lt 100 ] || [ "$GAUGE_RATE" -gt 1000 ]; then GAUGE_RATE=1000; fi
     if [ "$VOTABLE_DIV" -lt 1 ] || [ "$VOTABLE_DIV" -gt 10 ]; then VOTABLE_DIV=${DEFAULT_VOTABLE_DIV:-1}; fi
@@ -920,6 +947,20 @@ conf_validate_vars() {
     esac
     if ! is_num "$TOUCH_RATE" || [ "$TOUCH_RATE" -lt 60 ] || [ "$TOUCH_RATE" -gt 1000 ]; then
         _conf_err_code=invalid_value; _conf_err_detail=TOUCH_RATE; return 1
+    fi
+    if ! is_num "$MEDIA_VOLUME_STEPS" || [ "$MEDIA_VOLUME_STEPS" -gt 100 ] || \
+       { [ "$MEDIA_VOLUME_STEPS" -ne 0 ] && [ "$MEDIA_VOLUME_STEPS" -lt 5 ]; }; then
+        _conf_err_code=invalid_value; _conf_err_detail=MEDIA_VOLUME_STEPS; return 1
+    fi
+    case "$ZRAM_ENABLE" in
+        0|1) ;;
+        *) _conf_err_code=invalid_value; _conf_err_detail=ZRAM_ENABLE; return 1 ;;
+    esac
+    case "$ZRAM_ALGO" in
+        ''|*[!A-Za-z0-9_-]*) _conf_err_code=invalid_value; _conf_err_detail=ZRAM_ALGO; return 1 ;;
+    esac
+    if ! is_num "$ZRAM_SIZE_MB" || [ "$ZRAM_SIZE_MB" -lt 256 ] || [ "$ZRAM_SIZE_MB" -gt 32768 ]; then
+        _conf_err_code=invalid_value; _conf_err_detail=ZRAM_SIZE_MB; return 1
     fi
 
     if ! is_num "$THERMAL_TARGET" || [ "$THERMAL_TARGET" -lt 300 ] || [ "$THERMAL_TARGET" -gt 500 ]; then
@@ -1212,6 +1253,20 @@ SHUTDOWN_VOLTAGE=2800
 TOUCH_ENABLE=1
 TOUCH_RATE=360
 
+# ---- 媒体音量总阶数 ----
+# 支持 15 / 30 / 50 及 5..100 自定义；实际写入 ro.config.media_vol_steps = 总阶数 - 1
+# （15/30/50 档分别写入 14/29/49）。0 = 不覆盖系统默认值（移除模块 system.prop）。
+# 通过模块 system.prop 在开机时由 resetprop 写入，修改后需重启生效。
+MEDIA_VOLUME_STEPS=30
+
+# ---- ZRAM ----
+# 1 = 开机时按下方容量与压缩算法重建 zram0；0 = 不接管，保持系统默认（默认关闭）。
+# 压缩算法从本机 /sys/block/zram0/comp_algorithm 自动检测；配置值不可用时自动回退到本机支持项。
+# 容量单位 MB；预设 10/12/16/20/24G 对应 10240/12288/16384/20480/24576。
+ZRAM_ENABLE=0
+ZRAM_ALGO=zstd
+ZRAM_SIZE_MB=16384
+
 # ---- 智能温控（闭环）----
 # 目标温度（0.1°C；500=50.0°C；范围 300..500）；无可用 ko 时自动压至 430。
 THERMAL_TARGET=500
@@ -1251,6 +1306,141 @@ EOF
     fi
     conf_lock_release
     return $rc
+}
+
+# ---- 媒体音量总阶数 / ZRAM 共享辅助 ----
+# Android 的 ro.config.media_vol_steps 表示最大档位索引，实际总阶数 = 属性值 + 1。
+# MEDIA_VOLUME_STEPS=0 表示不覆盖系统默认值（移除模块 system.prop）。
+sync_media_volume_prop() {
+    local dst=${1:-$MODDIR/system.prop} tmp rc=0
+    if ! is_num "$MEDIA_VOLUME_STEPS" || [ "$MEDIA_VOLUME_STEPS" -gt 100 ] || \
+       { [ "$MEDIA_VOLUME_STEPS" -ne 0 ] && [ "$MEDIA_VOLUME_STEPS" -lt 5 ]; }; then
+        return 1
+    fi
+    if [ "$MEDIA_VOLUME_STEPS" -eq 0 ]; then
+        rm -f "$dst" 2>/dev/null || true
+        return 0
+    fi
+    tmp="$dst.tmp.$$"
+    if {
+        echo '# Managed by Menghua Ace 5 Pro Tool (MHT)'
+        echo '# Total media volume steps = ro.config.media_vol_steps + 1'
+        echo "ro.config.media_vol_steps=$((MEDIA_VOLUME_STEPS - 1))"
+    } > "$tmp" 2>/dev/null; then
+        chmod 0644 "$tmp" 2>/dev/null
+        mv -f "$tmp" "$dst" 2>/dev/null || rc=1
+    else
+        rc=1
+    fi
+    [ "$rc" = "0" ] || rm -f "$tmp" 2>/dev/null || true
+    return $rc
+}
+
+zram_supported() {
+    [ -e /sys/block/zram0/disksize ] && [ -e /sys/block/zram0/comp_algorithm ]
+}
+
+zram_available_algos() {
+    local s=""
+    [ -r /sys/block/zram0/comp_algorithm ] && s=$(tr -d '[]' < /sys/block/zram0/comp_algorithm 2>/dev/null)
+    printf '%s\n' "$s" | tr '\n' ' ' | sed 's/[[:space:]]*$//'
+}
+
+zram_active_algo() {
+    local s=""
+    [ -r /sys/block/zram0/comp_algorithm ] && s=$(cat /sys/block/zram0/comp_algorithm 2>/dev/null)
+    printf '%s\n' "$s" | sed -n 's/.*\[\([^]]*\)\].*/\1/p'
+}
+
+zram_current_mb() {
+    local b="0"
+    [ -r /sys/block/zram0/disksize ] && b=$(cat /sys/block/zram0/disksize 2>/dev/null)
+    case "$b" in ''|*[!0-9]*) b=0 ;; esac
+    awk -v b="$b" 'BEGIN { printf "%d", b / 1048576 }'
+}
+
+zram_swap_active() {
+    [ -r /proc/swaps ] || return 1
+    grep -q -E '^(/dev/block/zram0|zram0)[[:space:]]' /proc/swaps 2>/dev/null
+}
+
+# 判断算法是否在当前内核的 comp_algorithm 列表中（自动检测本机可用算法）
+zram_algo_supported() {
+    local a=$1 s=""
+    [ -n "$a" ] || return 1
+    [ -r /sys/block/zram0/comp_algorithm ] || return 1
+    s=$(tr -d '[]' < /sys/block/zram0/comp_algorithm 2>/dev/null)
+    case " $s " in
+        *" $a "*) return 0 ;;
+    esac
+    return 1
+}
+
+# 在支持列表中挑选可用算法：优先配置值，其次 zstd/lz4/lzo/deflate/zstdn，最后列表首个
+zram_resolve_algo() {
+    local want=$1 cand s
+    if zram_algo_supported "$want"; then
+        printf '%s' "$want"
+        return 0
+    fi
+    for cand in zstd lz4 lzo deflate zstdn; do
+        if zram_algo_supported "$cand"; then
+            printf '%s' "$cand"
+            return 0
+        fi
+    done
+    [ -r /sys/block/zram0/comp_algorithm ] || return 1
+    s=$(tr -d '[]' < /sys/block/zram0/comp_algorithm 2>/dev/null)
+    for cand in $s; do
+        printf '%s' "$cand"
+        return 0
+    done
+    return 1
+}
+
+# 按当前配置一次性应用 zram0（仅 ZRAM_ENABLE=1 时调用）
+# 返回：0=成功/已匹配  1=参数无效  2=内核不支持  3=算法写入失败 4=容量写入失败 5=mkswap 失败 6=swapon 失败
+# 成功后设置 _zram_applied_mb / _zram_applied_algo；算法不可用时自动回退到本机支持的压缩方式。
+zram_apply_from_conf() {
+    local size_mb=${ZRAM_SIZE_MB:-0} want=${ZRAM_ALGO:-zstd} algo="" dev cur_mb cur_algo
+    _zram_applied_mb=0
+    _zram_applied_algo=""
+    [ "$ZRAM_ENABLE" = "1" ] || return 0
+    zram_supported || return 2
+    is_num "$size_mb" || return 1
+    [ "$size_mb" -ge 256 ] || return 1
+    algo=$(zram_resolve_algo "$want") || return 3
+    dev=/dev/block/zram0
+    [ -e "$dev" ] || dev=/dev/zram0
+    [ -e "$dev" ] || return 2
+    cur_mb=$(zram_current_mb)
+    cur_algo=$(zram_active_algo)
+    if [ "$cur_mb" = "$size_mb" ] && [ "$cur_algo" = "$algo" ] && zram_swap_active; then
+        _zram_applied_mb=$size_mb
+        _zram_applied_algo=$algo
+        return 0
+    fi
+    # 已有 swap 时先停用，再 reset；顺序与 EasyZRAM 参考实现一致
+    swapoff "$dev" 2>/dev/null || swapoff /dev/block/zram0 2>/dev/null || true
+    if [ -w /sys/block/zram0/reset ]; then
+        echo 1 > /sys/block/zram0/reset 2>/dev/null || true
+    fi
+    [ -w /sys/block/zram0/mem_limit ] && echo 0 > /sys/block/zram0/mem_limit 2>/dev/null || true
+    if [ -w /sys/block/zram0/comp_algorithm ]; then
+        echo "$algo" > /sys/block/zram0/comp_algorithm 2>/dev/null || return 3
+    else
+        return 3
+    fi
+    echo $((size_mb * 1048576)) > /sys/block/zram0/disksize 2>/dev/null || return 4
+    mkswap "$dev" >/dev/null 2>&1 || return 5
+    swapon "$dev" >/dev/null 2>&1 || return 6
+    if command -v stop >/dev/null 2>&1 && command -v start >/dev/null 2>&1; then
+        stop lmkd 2>/dev/null || true
+        start lmkd 2>/dev/null || true
+    fi
+    _zram_applied_mb=$size_mb
+    _zram_applied_algo=$algo
+    return 0
 }
 
 # Usage: find_module_pids [moddir] -> sets SVC_PID ZW_PID CW_PID TOUCH_PID (0 if absent)

@@ -1,7 +1,7 @@
 #!/system/bin/sh
 SKIPUNZIP=0
 _ver=$(awk -F= '$1=="version"{print $2; exit}' "$MODPATH/module.prop" 2>/dev/null | tr -d '\r ')
-[ -n "$_ver" ] || _ver="V1.1.0"
+[ -n "$_ver" ] || _ver="V2.0.0"
 _model=""
 _device=""
 if command -v getprop >/dev/null 2>&1; then
@@ -19,6 +19,8 @@ ui_print "- 内置组件: power_policy / charge_monitor / touch_policy / webui_c
 ui_print "- power_policy: UFCS/PPS 恒压、55W PPS、2.8V 关机、智能温控与协议控制"
 ui_print "- charge_monitor: 充电曲线 CSV 记录、会话历史与 WebUI 图表"
 ui_print "- touch_policy: 触控 XML 覆盖 + 120/240/360Hz 或 60–1000Hz 自定义采样率"
+ui_print "- media_volume: 媒体音量 15/30/50 或 5–100 自定义总档位（重启生效）"
+ui_print "- zram: 开机按配置重建 zram0，容量 10–24G 预设/自定义，算法自动检测内核支持"
 ui_print "- webui_config: KernelSU/Magisk WebUI 配置、状态与监控"
 ui_print "- 55W PPS 的硬前提是已刷入本机配套 DTBO；未刷 DTBO 时 5A 请求会被原厂过流/满充判据打断"
 ui_print "- 内置 menghua_ace5pro_power_policy.ko 已在一加 Ace 5 Pro 6.6.118 系列内核实测可加载；启动时自动用 puc_stat 校验钩子，不可用时降级用户态控充"
@@ -26,6 +28,17 @@ ui_print "- 内置 menghua_ace5pro_power_policy.ko 已在一加 Ace 5 Pro 6.6.11
 _modpath_norm=${MODPATH%/}
 _new_conf="$MODPATH/menghua_ace5pro.conf"
 _have_conf=0
+
+# 设置/追加一个配置键（不破坏其他注释与未知键）
+_set_conf_key() {
+    local _k=$1 _v=$2 _f=$3
+    [ -n "$_k" ] && [ -n "$_f" ] || return 1
+    if grep -q "^${_k}=" "$_f" 2>/dev/null; then
+        sed -i "s|^${_k}=.*|${_k}=${_v}|" "$_f" 2>/dev/null || true
+    else
+        printf '%s=%s\n' "$_k" "$_v" >> "$_f"
+    fi
+}
 
 # 原地安装（MODPATH 即模块目录）时，现有配置就是用户配置
 [ "$_modpath_norm" = "/data/adb/modules/menghua_ace5pro" ] && [ -f "$_new_conf" ] && _have_conf=1
@@ -176,6 +189,86 @@ if [ -d "$_touch_old" ] && [ "$_touch_old" != "$_modpath_norm" ]; then
     fi
 fi
 
+# ---- 合并独立音量模块 ACDH（30阶音量）的档位并移除，避免两个模块写同一属性 ----
+_acdh_old=/data/adb/modules/ACDH
+if [ -d "$_acdh_old" ] && [ "$_acdh_old" != "$_modpath_norm" ]; then
+    _acdh_steps=0
+    _acdh_raw=""
+    if [ -f "$_acdh_old/system.prop" ]; then
+        _acdh_raw=$(awk -F= '
+            /^[[:space:]]*ro\.config\.media_vol_steps[[:space:]]*=/ {
+                v=$2; gsub(/[[:space:]\r]/, "", v); print v; exit
+            }
+        ' "$_acdh_old/system.prop" 2>/dev/null)
+    fi
+    if [ -z "$_acdh_raw" ] && command -v getprop >/dev/null 2>&1; then
+        _acdh_raw=$(getprop ro.config.media_vol_steps 2>/dev/null | tr -d '\r ')
+    fi
+    case "$_acdh_raw" in
+        ''|*[!0-9]*) _acdh_steps=0 ;;
+        *) _acdh_steps=$((_acdh_raw + 1)) ;;
+    esac
+    if [ "$_acdh_steps" -lt 5 ] || [ "$_acdh_steps" -gt 100 ]; then
+        _acdh_steps=0
+    fi
+    if [ -f "$_new_conf" ] && [ "$_acdh_steps" -ge 5 ]; then
+        _set_conf_key MEDIA_VOLUME_STEPS "$_acdh_steps" "$_new_conf"
+        ui_print "- 已合并音量档位: ${_acdh_steps} 阶（属性值 $((_acdh_steps - 1))，重启后生效）"
+    fi
+    touch "$_acdh_old/disable" "$_acdh_old/remove" 2>/dev/null
+    rm -rf "$_acdh_old" 2>/dev/null
+    if [ -d "$_acdh_old" ]; then
+        ui_print "- 警告: 独立音量模块未能完全删除，已标记 remove（重启后不再加载）"
+    else
+        ui_print "- 已移除独立音量模块，媒体音量由本模块统一接管"
+    fi
+fi
+
+# ---- 合并独立 ZRAM 模块 Easy_ZRAM 的容量/算法并移除，避免开机双重建 zram0 ----
+_zram_old=/data/adb/modules/Easy_ZRAM
+if [ -d "$_zram_old" ] && [ "$_zram_old" != "$_modpath_norm" ]; then
+    _zram_active=1
+    [ -f "$_zram_old/disable" ] && _zram_active=0
+    _zram_algo=""
+    _zram_size_mb=0
+    if [ -f "$_zram_old/service.sh" ]; then
+        _zram_algo=$(sed -n 's/^[[:space:]]*ZRAM_ALGO=["'\'']*\([A-Za-z0-9_-][A-Za-z0-9_-]*\)["'\'']*.*/\1/p' "$_zram_old/service.sh" 2>/dev/null | head -n 1)
+        _zram_size_raw=$(sed -n 's/^[[:space:]]*ZRAM_SIZE=["'\'']*\([0-9][0-9]*[GgMm]\)["'\'']*.*/\1/p' "$_zram_old/service.sh" 2>/dev/null | head -n 1)
+        if [ -n "$_zram_size_raw" ]; then
+            _zram_size_num=${_zram_size_raw%?}
+            _zram_size_unit=${_zram_size_raw#"$_zram_size_num"}
+            case "$_zram_size_unit" in
+                G|g) _zram_size_mb=$((_zram_size_num * 1024)) ;;
+                M|m) _zram_size_mb=$_zram_size_num ;;
+            esac
+        fi
+    fi
+    [ -n "$_zram_algo" ] || _zram_algo=zstd
+    case "$_zram_algo" in
+        *[!A-Za-z0-9_-]*) _zram_algo=zstd ;;
+    esac
+    [ "${#_zram_algo}" -le 24 ] || _zram_algo=zstd
+    if [ "$_zram_size_mb" -lt 256 ] || [ "$_zram_size_mb" -gt 32768 ]; then
+        _zram_size_mb=16384
+    fi
+    if [ -f "$_new_conf" ] && [ "$_zram_active" = "1" ]; then
+        _set_conf_key ZRAM_ENABLE 1 "$_new_conf"
+        _set_conf_key ZRAM_ALGO "$_zram_algo" "$_new_conf"
+        _set_conf_key ZRAM_SIZE_MB "$_zram_size_mb" "$_new_conf"
+        ui_print "- 已合并 ZRAM 配置: ${_zram_size_mb}MB / ${_zram_algo}，开机由本模块接管"
+    elif [ "$_zram_active" != "1" ]; then
+        ui_print "- 独立 ZRAM 模块处于禁用状态，仅移除模块，ZRAM 继续保持关闭"
+    fi
+    touch "$_zram_old/disable" "$_zram_old/remove" 2>/dev/null
+    pkill -f "$_zram_old/service.sh" 2>/dev/null
+    rm -rf "$_zram_old" 2>/dev/null
+    if [ -d "$_zram_old" ]; then
+        ui_print "- 警告: 独立 ZRAM 模块未能完全删除，已标记 remove（重启后不再加载）"
+    else
+        ui_print "- 已移除独立 ZRAM 模块，ZRAM 由本模块统一接管"
+    fi
+fi
+
 # 清理历史配置中的 NUL 填充与 CR，避免 grep/sed 将配置识别为二进制
 if [ -f "$_new_conf" ] && command -v tr >/dev/null 2>&1; then
     if tr -d '\000\r' < "$_new_conf" > "$_new_conf.clean" 2>/dev/null; then
@@ -193,6 +286,43 @@ if [ -f "$_new_conf" ]; then
     grep -q '^TOUCH_RATE=' "$_new_conf" 2>/dev/null || {
         printf 'TOUCH_RATE=360\n' >> "$_new_conf"
     }
+    # V2.0.0 新增：媒体音量与 ZRAM
+    grep -q '^MEDIA_VOLUME_STEPS=' "$_new_conf" 2>/dev/null || {
+        printf '\n# ---- 媒体音量总阶数 ----\n# 15/30/50 或 5..100 自定义；写入 ro.config.media_vol_steps = 总阶数 - 1；0 = 不覆盖\nMEDIA_VOLUME_STEPS=30\n' >> "$_new_conf"
+    }
+    grep -q '^ZRAM_ENABLE=' "$_new_conf" 2>/dev/null || {
+        printf '\n# ---- ZRAM ----\n# 1 = 开机按下方配置重建 zram0；0 = 不接管\nZRAM_ENABLE=0\n' >> "$_new_conf"
+    }
+    grep -q '^ZRAM_ALGO=' "$_new_conf" 2>/dev/null || {
+        printf 'ZRAM_ALGO=zstd\n' >> "$_new_conf"
+    }
+    grep -q '^ZRAM_SIZE_MB=' "$_new_conf" 2>/dev/null || {
+        printf 'ZRAM_SIZE_MB=16384\n' >> "$_new_conf"
+    }
+fi
+
+# 生成模块 system.prop（resetprop 在开机时写入只读属性 ro.config.media_vol_steps）
+# 属性值 = 总档位 - 1；0 表示不覆盖系统默认值，不生成 system.prop。
+_vol_steps=$(awk -F= '
+    /^[[:space:]]*MEDIA_VOLUME_STEPS[[:space:]]*=/ {
+        v=$2; gsub(/[[:space:]\r]/, "", v); print v; exit
+    }
+' "$_new_conf" 2>/dev/null)
+case "$_vol_steps" in
+    ''|*[!0-9]*) _vol_steps=30 ;;
+esac
+if [ "$_vol_steps" -eq 0 ]; then
+    rm -f "$MODPATH/system.prop" 2>/dev/null
+else
+    {
+        printf '# Managed by Menghua Ace 5 Pro Tool (MHT)\n'
+        printf '# Total media volume steps = ro.config.media_vol_steps + 1\n'
+        printf 'ro.config.media_vol_steps=%s\n' "$((_vol_steps - 1))"
+    } > "$MODPATH/system.prop" 2>/dev/null
+    if [ -f "$MODPATH/system.prop" ]; then
+        chmod 0644 "$MODPATH/system.prop" 2>/dev/null
+        ui_print "- 媒体音量: ${_vol_steps} 阶（属性值 $((_vol_steps - 1))），重启后生效"
+    fi
 fi
 
 set_perm_recursive "$MODPATH/bin" 0 0 0755 0755

@@ -1,6 +1,6 @@
 id=menghua_ace5pro
 name=梦华 Ace 5 Pro 工具箱
-version=V1.1.0
-versionCode=10100
+version=V2.0.0
+versionCode=20000
 author=酷安@使一颗心免于哀伤_
-description=梦华 Ace 5 Pro 工具箱（MHT）：power_policy 恒压充电/55W PPS/2.8V 关机，charge_monitor 充电监控，touch_policy 触控采样率优化，webui_config WebUI 配置与监控；55W 需配套 DTBO
+description=梦华 Ace 5 Pro 工具箱（MHT）：power_policy 恒压充电/55W PPS/2.8V 关机，charge_monitor 充电监控，touch_policy 触控采样率优化，media_volume 音量总阶数，zram 内存压缩，webui_config WebUI 配置与监控；55W 需配套 DTBO
