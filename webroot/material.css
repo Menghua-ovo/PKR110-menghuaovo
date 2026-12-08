@@ -109,10 +109,10 @@ html[data-ui-style="material"][data-theme="dark"] {
 
     --md-primary: color-mix(in srgb, var(--accent-base, #a8c7fa) 68%, #ffffff);
     --md-on-primary: #062e6f;
-    --md-primary-container: color-mix(in srgb, var(--accent-base, #a8c7fa) 34%, #101214);
-    --md-on-primary-container: color-mix(in srgb, var(--accent-base, #a8c7fa) 52%, #ffffff);
-    --md-secondary-container: #004a77;
-    --md-on-secondary-container: #c2e7ff;
+    --md-primary-container: color-mix(in srgb, var(--accent-base, #a8c7fa) 30%, #101214);
+    --md-on-primary-container: color-mix(in srgb, var(--accent-base, #a8c7fa) 26%, #ffffff);
+    --md-secondary-container: color-mix(in srgb, var(--accent-base, #a8c7fa) 34%, #101214);
+    --md-on-secondary-container: color-mix(in srgb, var(--accent-base, #a8c7fa) 52%, #ffffff);
     --md-surface: #131314;
     --md-surface-container-lowest: #0e0e0e;
     --md-surface-container-low: #1a1b1c;
