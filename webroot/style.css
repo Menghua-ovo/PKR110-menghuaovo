@@ -25,14 +25,14 @@
   --mx-red: #f23030;
   --mx-red-tint: rgba(242, 48, 48, 0.10);
 
-  --mx-nav-bg: rgba(255, 255, 255, 0.96);
-  --mx-nav-border: rgba(0, 0, 0, 0.07);
+  --mx-nav-bg: rgba(255, 255, 255, 0.62);
+  --mx-nav-border: rgba(255, 255, 255, 0.75);
   --mx-shadow-card: 0 2px 10px rgba(0, 0, 0, 0.025);
   --mx-shadow-float: 0 10px 28px rgba(0, 0, 0, 0.10);
 
-  --radius-card: 20px;
-  --radius-inner: 14px;
-  --radius-btn: 14px;
+  --radius-card: 12px;
+  --radius-inner: 8px;
+  --radius-btn: 8px;
   --top-inset: max(env(safe-area-inset-top, 0px), var(--window-inset-top, 0px));
   --bottom-inset: max(env(safe-area-inset-bottom, 0px), var(--window-inset-bottom, 0px));
   --mx-spring-sheet: linear(0,.0253,.0878,.1718,.2658,.362,.455,.5416,.6198,.6889,
@@ -66,8 +66,8 @@
     --mx-red: #ff453a;
     --mx-red-tint: rgba(255, 69, 58, 0.15);
 
-    --mx-nav-bg: rgba(28, 28, 32, 0.96);
-    --mx-nav-border: rgba(255, 255, 255, 0.09);
+  --mx-nav-bg: rgba(28, 28, 32, 0.62);
+  --mx-nav-border: rgba(255, 255, 255, 0.10);
     --mx-shadow-card: none;
     --mx-shadow-float: 0 14px 34px rgba(0, 0, 0, 0.55);
   }
@@ -95,8 +95,8 @@
   --mx-soc: #9d8aff;
   --mx-red: #ff453a;
   --mx-red-tint: rgba(255, 69, 58, 0.15);
-  --mx-nav-bg: rgba(28, 28, 32, 0.96);
-  --mx-nav-border: rgba(255, 255, 255, 0.09);
+  --mx-nav-bg: rgba(28, 28, 32, 0.62);
+  --mx-nav-border: rgba(255, 255, 255, 0.10);
   --mx-shadow-card: none;
   --mx-shadow-float: 0 14px 34px rgba(0, 0, 0, 0.55);
 }
@@ -160,10 +160,11 @@ html, body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: calc(12px + var(--top-inset)) 14px 12px;
+  padding: calc(12px + var(--top-inset)) 14px 12px 16px;
   flex: none;
 }
 
+/* 标题区顶格：无徽标时不留左侧缩进 */
 .topbar-left {
   display: flex;
   align-items: center;
@@ -172,21 +173,76 @@ html, body {
   min-width: 0;
 }
 
-/* MHT 圆角文字徽标（替代原闪电图标） */
-.mht-badge {
+/* 诊断页：查看会话详细曲线的入口按钮（替代原内嵌预览图） */
+.csv-detail-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  margin-top: 10px;
+  padding: 13px 14px;
+  border: 0;
+  border-radius: var(--radius-inner);
+  background: var(--mx-surface-2);
+  color: var(--mx-primary-text);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background .16s ease;
+}
+.csv-detail-btn:active {
+  background: var(--mx-surface-3);
+}
+.csv-detail-btn__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.csv-detail-btn .mx-chevron {
   flex: none;
+  color: var(--mx-text-muted);
+}
+
+/* 返回顶部悬浮按钮 */
+.back-top {
+  position: fixed;
+  right: 18px;
+  /* 底栏高 58 + 底部 14 + 间距 14 = 86，确保浮在导航胶囊之上不遮挡 */
+  bottom: calc(86px + var(--bottom-inset));
+  z-index: 55;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--mx-border);
+  border-radius: 50%;
+  background: var(--mx-surface);
+  color: var(--mx-text-sec);
   display: grid;
   place-items: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 12px;
-  background: var(--mx-primary-tint);
-  color: var(--mx-primary-text);
-  font-size: 12px;
-  font-weight: 800;
-  letter-spacing: 0.2px;
-  line-height: 1;
-  user-select: none;
+  cursor: pointer;
+  box-shadow: var(--mx-shadow-float);
+  -webkit-tap-highlight-color: transparent;
+  opacity: 0;
+  transform: translateY(8px) scale(0.9);
+  transition: opacity .2s ease, transform .22s cubic-bezier(.34,1.4,.64,1), background .16s ease;
+  pointer-events: none;
+}
+.back-top svg {
+  width: 18px;
+  height: 18px;
+}
+.back-top.is-visible {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+.back-top:active {
+  background: var(--mx-surface-2);
+  color: var(--mx-text);
+  transform: scale(0.92);
 }
 
 .title-wrap {
@@ -287,7 +343,7 @@ html, body {
   max-width: 100%;
   min-width: 0;
   padding: 9px 12px;
-  border-radius: 14px;
+  border-radius: 10px;
   font-size: 12px;
   line-height: 1.4;
   background: var(--mx-primary-tint);
@@ -347,8 +403,8 @@ html, body {
   background: var(--mx-surface);
   border: 1px solid var(--mx-border);
   border-radius: var(--radius-card);
-  box-shadow: var(--mx-shadow-card);
-  padding: 16px 18px;
+  box-shadow: none;
+  padding: 14px 15px;
   margin-bottom: 12px;
   contain: layout style;
 }
@@ -526,13 +582,126 @@ html, body {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
-.tele-item {
-  background: var(--mx-surface-2);
+
+/* 电池全部数据弹层 */
+.health-sheet-body {
+  max-height: 62vh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 4px 0 8px;
+}
+.health-sheet-group {
+  margin: 14px 0 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  color: var(--mx-text-muted);
+  text-transform: uppercase;
+}
+.health-sheet-group:first-child {
+  margin-top: 2px;
+}
+.health-kv {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 2px;
+  border-bottom: 1px solid var(--mx-divider);
+  font-size: 13px;
+}
+.health-kv:last-child {
+  border-bottom: 0;
+}
+.health-kv span {
+  color: var(--mx-text-sec);
+  min-width: 0;
+}
+.health-kv b {
+  color: var(--mx-text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* 卡片内的小分组标题（如“实时”/“健康度”） */
+.stat-group-label {
+  margin: 12px 0 7px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  color: var(--mx-text-muted);
+  text-transform: uppercase;
+}
+.stat-group-label:first-of-type {
+  margin-top: 2px;
+}
+
+/* 实时功率曲线（嵌在 hero 卡片内，配色跟随强调色） */
+.live-chart-wrap {
+  margin-top: 12px;
+  padding: 10px 12px 8px;
   border-radius: var(--radius-inner);
-  padding: 10px 12px;
+  background: var(--mx-surface-2);
+  color: var(--mx-primary);
+}
+.live-chart-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.live-chart-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--mx-text-sec);
+}
+.live-chart-now {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--mx-text);
+  font-variant-numeric: tabular-nums;
+}
+#liveSvg {
+  display: block;
+  width: 100%;
+  height: 76px;
+  color: var(--mx-primary);
+}
+.live-chart-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+  font-size: 10.5px;
+  color: var(--mx-text-muted);
+}
+.live-chart-hint {
+  flex: none;
+}
+
+/* 遥测格：方案 B —— 去底色，用竖分隔线分两列 */
+.tele-item {
+  background: transparent;
+  border-radius: 0;
+  padding: 8px 10px;
+  border-right: 1px solid var(--mx-divider);
   display: flex;
   flex-direction: column;
   gap: 3px;
+}
+.tele-grid .tele-item:nth-child(2n) {
+  border-right: 0;
+}
+/* hero 卡片内仍用浅色瓦片（在渐变底上需要对比） */
+.hero-card .tele-item {
+  background: rgba(255, 255, 255, 0.16);
+  border-right: 0;
+  border-radius: var(--radius-inner);
+  padding: 10px 12px;
 }
 .tele-item span {
   font-size: 11px;
@@ -854,7 +1023,7 @@ html, body {
 }
 .csv-chart-wrap {
   background: var(--mx-surface-2);
-  border-radius: 16px;
+  border-radius: 10px;
   padding: 10px 12px;
 }
 .csv-chart-clickable {
@@ -996,7 +1165,7 @@ html, body {
 .log-pre {
   margin: 0;
   padding: 12px;
-  border-radius: 14px;
+  border-radius: 10px;
   background: var(--mx-surface-2);
   color: var(--mx-text);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -1015,6 +1184,7 @@ html, body {
 }
 
 /* Floating Bottom Pill Nav (MIUIX MD3 capsule) */
+/* 底部导航：全胶囊 + 毛玻璃（方案 A 形态），宽度保持 320dp */
 .floating-nav {
   overflow: hidden;
   position: fixed;
@@ -1023,20 +1193,32 @@ html, body {
   transform: translate3d(-50%, 0, 0);
   will-change: transform;
   width: min(320px, calc(100% - 36px));
-  height: 58px;
-  padding: 5px;
+  height: 64px;
+  padding: 6px;
   border-radius: 999px;
   background: var(--mx-nav-bg);
   border: 1px solid var(--mx-nav-border);
   box-shadow: var(--mx-shadow-float);
+  backdrop-filter: blur(30px) saturate(190%);
+  -webkit-backdrop-filter: blur(30px) saturate(190%);
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   z-index: 40;
 }
+
+/* 顶部高光：模拟玻璃边缘的受光面 */
+.floating-nav::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  pointer-events: none;
+}
 .nav-item {
   position: relative;
   border: 0;
-  border-radius: 16px;
+  border-radius: 999px;
   background: transparent;
   color: var(--mx-text-sec);
   display: flex;
@@ -1052,13 +1234,13 @@ html, body {
 }
 .nav-item:active,
 .nav-item.is-pressed { transform: scale(.96); }
-.nav-item svg { width: 19px; height: 19px; }
+.nav-item svg { width: 20px; height: 20px; }
 
-/* 选中胶囊背景：inset 2px 1px，激活时缩放淡入 */
+/* 选中药丸：浅色底 + 主色字（不填实心主色，避免暗色下刺眼） */
 .nav-item::before {
   content: "";
   position: absolute;
-  inset: 2px 1px;
+  inset: 2px;
   border-radius: 999px;
   background: transparent;
   opacity: 0;
@@ -1069,10 +1251,12 @@ html, body {
 .nav-item.active::before {
   opacity: 1;
   transform: scale(1);
-  background: var(--mx-primary-tint);
+  /* 比普通浅底略强一些，确保在毛玻璃上能看清药丸边界 */
+  background: color-mix(in srgb, var(--mx-primary) 16%, transparent);
 }
 .nav-item > svg, .nav-item > span { position: relative; z-index: 1; }
 .nav-item.active { background: transparent; color: var(--mx-primary-text); }
+.nav-item.active svg { color: var(--mx-primary); }
 
 @media (prefers-reduced-motion: reduce) {
   .nav-item { transition-duration: .01ms; }
@@ -1102,7 +1286,7 @@ body.modal-open {
   width: 100%;
   max-width: 360px;
   background: var(--mx-surface);
-  border-radius: 24px;
+  border-radius: 12px;
   padding: 22px 20px 18px;
   box-shadow: var(--mx-shadow-float);
 }
@@ -1332,7 +1516,7 @@ body.modal-open {
   max-width: calc(100% - 32px);
   width: max-content;
   padding: 9px 14px;
-  border-radius: 14px;
+  border-radius: 10px;
   background: rgba(0, 0, 0, .82);
   color: #fff;
   font-size: 12.5px;
@@ -1398,7 +1582,7 @@ body.modal-open {
   position: relative; box-sizing: border-box; width: 420px; max-width: 100%;
   max-height: calc(100dvh - 24px - var(--bottom-inset, 0px));
   display: flex; flex-direction: column; padding: 20px;
-  border-radius: 28px; background: var(--mx-surface); box-shadow: 0 10px 40px rgba(0, 0, 0, .18);
+  border-radius: 14px; background: var(--mx-surface); box-shadow: 0 10px 40px rgba(0, 0, 0, .18);
   overflow: hidden; transform: translate3d(0, 100%, 0); will-change: transform;
 }
 .mx-sheet.is-in { transform: translate3d(0, 0, 0); transition: transform .296s var(--mx-spring-sheet); }
@@ -1456,7 +1640,7 @@ body.modal-open {
 .mx-sheet__actions { display: flex; justify-content: flex-end; padding-top: 10px; flex: none; }
 .mx-btn {
   min-width: 58px; min-height: 38px; padding: 11px 16px; line-height: 1; border: 0;
-  border-radius: 14px; background: var(--mx-surface-2); color: var(--mx-text);
+  border-radius: 10px; background: var(--mx-surface-2); color: var(--mx-text);
   font: inherit; font-size: 15px; cursor: pointer; display: inline-flex;
   align-items: center; justify-content: center; position: relative;
   -webkit-tap-highlight-color: transparent;
@@ -1514,13 +1698,15 @@ body.modal-open {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 9px;
 }
+/* 状态磁贴：方案 B —— 去底色，用左侧色条表示状态 */
 .status-tile {
   min-width: 0;
-  padding: 11px 12px 10px;
-  border-radius: 14px;
-  background: var(--mx-surface-2);
-  border: 1px solid transparent;
-  transition: background .18s ease, border-color .18s ease;
+  padding: 8px 0 8px 10px;
+  border-radius: 0;
+  background: transparent;
+  border: 0;
+  border-left: 3px solid var(--mx-text-muted);
+  transition: border-color .18s ease;
 }
 .status-tile.wide { grid-column: span 2; }
 .status-tile-head {
@@ -1541,8 +1727,9 @@ body.modal-open {
 .status-tile.ok .status-dot { background: var(--mx-green); box-shadow: 0 0 0 3px var(--mx-green-tint); }
 .status-tile.warn .status-dot { background: var(--mx-amber); box-shadow: 0 0 0 3px var(--mx-amber-tint); }
 .status-tile.danger .status-dot { background: var(--mx-red); box-shadow: 0 0 0 3px var(--mx-red-tint); }
-.status-tile.ok { border-color: rgba(52, 199, 89, .16); }
-.status-tile.warn { border-color: rgba(255, 159, 10, .18); }
+.status-tile.ok { border-left-color: var(--mx-green); }
+.status-tile.warn { border-left-color: var(--mx-amber); }
+.status-tile.danger { border-left-color: var(--mx-red); }
 .status-tile-main {
   display: block;
   margin-top: 7px;
@@ -1724,12 +1911,16 @@ body.modal-open {
   justify-content: center;
   gap: 7px;
   padding: 11px 10px;
-  border-radius: 12px;
+  border: 0;
+  border-radius: 8px;
   background: var(--mx-surface-2);
   color: var(--mx-primary-text);
   text-decoration: none;
+  font: inherit;
   font-size: 13px;
   font-weight: 600;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 .about-link:active { opacity: .7; }
 .about-link svg { width: 17px; height: 17px; flex: none; }

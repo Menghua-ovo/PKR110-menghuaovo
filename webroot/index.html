@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="zh-CN" data-ui-style="miuix">
 <head>
   <meta charset="utf-8">
@@ -27,9 +27,9 @@
     })();
   </script>
   <link rel="stylesheet" href="https://mui.kernelsu.org/internal/insets.css">
-  <link rel="stylesheet" href="style.css?v=52">
-  <link rel="stylesheet" href="material.css?v=11">
-  <link rel="stylesheet" href="coloros.css?v=5">
+  <link rel="stylesheet" href="style.css?v=74">
+  <link rel="stylesheet" href="material.css?v=74">
+  <link rel="stylesheet" href="coloros.css?v=74">
 </head>
 <body>
   <div class="busybar" id="busyBar" hidden><span></span></div>
@@ -37,7 +37,6 @@
   <div class="app" id="app">
     <header class="topbar">
       <div class="topbar-left">
-        <div class="mht-badge" aria-hidden="true">MHT</div>
         <div class="title-wrap">
           <h1>梦华 Ace 5 Pro 工具箱</h1>
           <p class="subtitle">Menghua Tool for Ace 5 Pro</p>
@@ -87,33 +86,6 @@
           </div>
         </div>
 
-        <div class="tele-grid">
-          <div class="tele-item">
-            <span>单芯电压</span>
-            <b class="tele-val"><span id="vbatVal">—</span> <small>mV</small></b>
-          </div>
-          <div class="tele-item">
-            <span>电池电流</span>
-            <b class="tele-val"><span id="ibatVal">—</span> <small>mA</small></b>
-          </div>
-          <div class="tele-item">
-            <span>电池 / 壳温</span>
-            <b class="tele-val"><span id="tempVal">—</span> <small>°C</small></b>
-          </div>
-          <div class="tele-item">
-            <span>VBUS / 适配器</span>
-            <b class="tele-val"><span id="vbusVal">—</span> <small id="vbusUnit">mV</small></b>
-          </div>
-          <div class="tele-item">
-            <span>动态 Cap / 温限</span>
-            <b class="tele-val"><span id="capVal">—</span> <small>mA</small></b>
-          </div>
-          <div class="tele-item">
-            <span>目标电流 / Reset</span>
-            <b class="tele-val"><span id="targetVal">—</span> <small id="targetUnit">mA</small></b>
-          </div>
-        </div>
-
         <div class="live-chart-wrap" id="liveChartWrap">
           <div class="live-chart-head">
             <span class="live-chart-title" id="liveChartTitle">实时功率曲线</span>
@@ -127,6 +99,7 @@
         </div>
       </section>
 
+      <!-- 模块生效状态 -->
       <section class="miuix-card">
         <div class="card-head">
           <div>
@@ -164,14 +137,35 @@
         </div>
       </section>
 
+      <!-- 电池：实时状态 + 健康度合并 -->
       <section class="miuix-card" id="healthCard">
         <div class="card-head">
           <div>
-            <h2>电池健康</h2>
-            <p>电量计 QMAX/DOD 与健康度，点击查看全部数据</p>
+            <h2>电池</h2>
+            <p>实时状态与电量计健康度，点击查看全部数据</p>
           </div>
           <button class="text-btn" id="healthMoreBtn" type="button">全部数据 ›</button>
         </div>
+        <div class="stat-group-label">实时</div>
+        <div class="tele-grid">
+          <div class="tele-item">
+            <span title="系统显示电量，与真实 SOC 可能有小幅差异">电量 SOC</span>
+            <b class="tele-val"><span id="battSocVal">—</span> <small>%</small></b>
+          </div>
+          <div class="tele-item">
+            <span title="单芯电压；本机为 2S 串联，整包电压约为该值 2 倍">单芯电压</span>
+            <b class="tele-val"><span id="vbatVal">—</span> <small>mV</small></b>
+          </div>
+          <div class="tele-item">
+            <span title="正值表示充电流入，负值表示放电流出">电池电流</span>
+            <b class="tele-val"><span id="ibatVal">—</span> <small>mA</small></b>
+          </div>
+          <div class="tele-item">
+            <span title="电池温度 / 壳体温度">电池 / 壳温</span>
+            <b class="tele-val"><span id="tempVal">—</span> <small>°C</small></b>
+          </div>
+        </div>
+        <div class="stat-group-label">健康度</div>
         <div class="tele-grid">
           <div class="tele-item">
             <span title="电池健康度，新电池约 100%，随循环缓慢下降">健康度 SOH</span>
@@ -182,40 +176,69 @@
             <b class="tele-val"><span id="healthCycle">—</span> <small>次</small></b>
           </div>
           <div class="tele-item">
-            <span title="电池实际容量 / 出厂标称容量">容量 实际/设计</span>
+            <span title="剩余容量 / 满充容量（电量计实测）">容量 剩余/满充</span>
             <b class="tele-val"><span id="healthCap">—</span> <small>mAh</small></b>
           </div>
           <div class="tele-item">
-            <span title="电芯最大压差，越大表示电芯一致性越差">最大压差</span>
-            <b class="tele-val"><span id="healthVdiff">—</span> <small>mV</small></b>
+            <span title="关机截止电压；模块可将其从原厂 3.1V 覆盖为 2.8V">截止电压</span>
+            <b class="tele-val"><span id="healthCutoff">—</span> <small>mV</small></b>
           </div>
         </div>
       </section>
 
+      <!-- 充电：协议与电流包络 -->
       <section class="miuix-card">
         <div class="card-head">
           <div>
-            <h2>智能温控（闭环）</h2>
-            <p id="curveSummary">临界阻尼速度型 PI + 稳态死区与 Anti-Windup，平滑稳在目标温度</p>
+            <h2>充电</h2>
+            <p>协议协商、母线电压与电流包络</p>
           </div>
           <span class="badge" id="curveCeilBadge">当前上限 —</span>
         </div>
         <div class="tele-grid">
           <div class="tele-item">
-            <span>电池温度</span>
+            <span title="充电器母线电压，即适配器输出电压">母线 VBUS</span>
+            <b class="tele-val"><span id="vbusVal">—</span> <small id="vbusUnit">mV</small></b>
+          </div>
+          <div class="tele-item">
+            <span title="控制器当前实际下发的目标充电电流">目标电流</span>
+            <b class="tele-val"><span id="targetVal">—</span> <small id="targetUnit">mA</small></b>
+          </div>
+          <div class="tele-item">
+            <span title="按适配器功率与协议协商结果自动算出的电流上限">动态上限</span>
+            <b class="tele-val"><span id="capVal">—</span> <small>mA</small></b>
+          </div>
+          <div class="tele-item">
+            <span title="温控环当前允许的电流上限，随温度动态调整">温控上限</span>
+            <b class="tele-val"><span id="thermalCeil">—</span> <small>mA</small></b>
+          </div>
+        </div>
+      </section>
+
+      <!-- 温控：闭环状态 -->
+      <section class="miuix-card">
+        <div class="card-head">
+          <div>
+            <h2>智能温控</h2>
+            <p id="curveSummary">临界阻尼速度型 PI + 稳态死区与 Anti-Windup，平滑稳在目标温度</p>
+          </div>
+        </div>
+        <div class="tele-grid">
+          <div class="tele-item">
+            <span title="当前电池温度">电池温度</span>
             <b class="tele-val"><span id="thermalTemp">—</span> <small>°C</small></b>
           </div>
           <div class="tele-item">
-            <span>目标温度</span>
+            <span title="温控环的目标温度，可在此附近小幅浮动">目标温度</span>
             <b class="tele-val"><span id="thermalTargetVal">—</span> <small>°C</small></b>
           </div>
           <div class="tele-item">
-            <span>预测温度</span>
+            <span title="按当前温升速率外推的预测温度，仅正向外推">预测温度</span>
             <b class="tele-val"><span id="thermalPred">—</span> <small>°C</small></b>
           </div>
           <div class="tele-item">
-            <span>温控电流上限</span>
-            <b class="tele-val"><span id="thermalCeil">—</span> <small>mA</small></b>
+            <span title="达到高温退回阈值后完全交还原厂控制">高温退回</span>
+            <b class="tele-val"><span id="thermalEngage">—</span> <small>°C</small></b>
           </div>
         </div>
       </section>
@@ -410,6 +433,30 @@
           <button class="miuix-switch" id="shutdownSwitch" type="button" role="switch" aria-checked="true"><span></span></button>
         </div>
       </section>
+
+      <!-- 2% 防超级省电 -->
+      <details class="miuix-card collapsible">
+        <summary class="card-head accordion-head">
+          <div>
+            <h2>2% 防超级省电</h2>
+            <p>电量跌到 2% 时伪装为 2% 显示，避免系统强制进入超级省电；默认关闭</p>
+          </div>
+          <span class="accordion-chev" aria-hidden="true">▾</span>
+        </summary>
+        <div class="accordion-body">
+          <div class="miuix-row compact">
+            <div class="row-text">
+              <div class="row-title-line">
+                <b>启用 2% 电量伪装 (LOW_BATT_HOLD_ENABLE)</b>
+                <small class="node-pill" id="lowBattPill">—</small>
+              </div>
+              <span>开启后由后台服务按电量分档轮询（&lt;5% 每 3 秒、&lt;20% 每 10 秒、其他每 2–4 分钟），检测到电量 ≤2% 时用 dumpsys 把显示电量锁在 2%，充电或回血到 2% 以上即自动恢复。伪装期间所有读电量的应用都会看到 2%，包括本 WebUI 的电量显示。</span>
+            </div>
+            <button class="miuix-switch" id="lowBattSwitch" type="button" role="switch" aria-checked="false"><span></span></button>
+          </div>
+          <p class="touch-tip" id="lowBattTip">默认关闭。开启后需重启或重启控制服务生效；关闭时立即恢复真实电量显示。</p>
+        </div>
+      </details>
 
       <section class="miuix-card">
         <div class="card-head">
@@ -674,15 +721,12 @@
           <span>峰值温度 —</span>
           <span>Reset —</span>
         </div>
-        <div class="csv-chart-wrap csv-chart-clickable" id="csvChartTrigger" role="button" tabindex="0" aria-label="打开充电会话曲线详细分析">
-          <svg id="csvSvg" viewBox="0 0 340 150" preserveAspectRatio="none"></svg>
-          <div class="chart-legend">
-            <i class="lg-pwr"></i><span>功率 (W)</span>
-            <i class="lg-vbat"></i><span>电压 (V)</span>
-            <i class="lg-temp"></i><span>温度 (°C)</span>
-            <span class="chart-tap-hint">点击详细分析 ›</span>
-          </div>
-        </div>
+        <button class="csv-detail-btn" id="csvChartTrigger" type="button" aria-label="打开充电会话曲线详细分析">
+          <span class="csv-detail-btn__text">查看本次会话详细曲线</span>
+          <svg class="mx-chevron" width="10" height="16" viewBox="0 0 10 16" fill="currentColor" aria-hidden="true">
+            <path fill-rule="evenodd" clip-rule="evenodd" d="M1.65 1.469C1.929 1.19 2.381 1.19 2.66 1.469L8.721 7.53C9 7.809 9 8.261 8.721 8.54L2.66 14.601C2.381 14.88 1.929 14.88 1.65 14.601C1.371 14.322 1.371 13.87 1.65 13.591L7.205 8.035L1.65 2.479C1.371 2.2 1.371 1.748 1.65 1.469Z"/>
+          </svg>
+        </button>
       </section>
 
       <section class="miuix-card">
@@ -825,14 +869,18 @@
           <div><span>运行环境</span><b>KernelSU / Magisk</b></div>
         </div>
         <div class="about-links">
-          <a class="about-link" href="https://github.com/Menghua-ovo/ace5pro-menghua-tool" target="_blank" rel="noopener noreferrer">
+          <button class="about-link" id="openGithubBtn" type="button"
+                  data-scheme="github://github.com/Menghua-ovo/ace5pro-menghua-tool"
+                  data-fallback="https://github.com/Menghua-ovo/ace5pro-menghua-tool">
             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.73.5.5 5.73.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56v-2.17c-3.2.7-3.88-1.36-3.88-1.36-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.23-1.28-5.23-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.79 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.69 5.39-5.25 5.68.41.35.78 1.05.78 2.12v3.14c0 .31.21.68.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.73 18.27.5 12 .5z"/></svg>
             <span>GitHub 仓库</span>
-          </a>
-          <a class="about-link" href="https://www.coolapk.com/u/2890594?from=qr" target="_blank" rel="noopener noreferrer">
+          </button>
+          <button class="about-link" id="openCoolapkBtn" type="button"
+                  data-scheme="coolmarket://u/2890594"
+                  data-fallback="https://www.coolapk.com/u/2890594">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a10 10 0 1 0 10 10"></path><path d="M12 6a6 6 0 1 0 6 6"></path><circle cx="12" cy="12" r="2"></circle></svg>
             <span>酷安主页</span>
-          </a>
+          </button>
         </div>
         <p class="about-note">55W PPS 的硬前提是刷入本机配套 DTBO；ZRAM 与音量档位修改后请按提示重启或等待开机应用。本工具不修改系统分区，卸载模块即可恢复原厂行为。</p>
       </section>
@@ -849,6 +897,14 @@
       <button class="miuix-btn primary small" id="saveConfBtn" type="button" disabled>应用参数</button>
     </div>
   </div>
+
+  <!-- 返回顶部悬浮按钮 -->
+  <button class="back-top" id="backTopBtn" type="button" title="返回顶部" aria-label="返回顶部" hidden>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 19V5"></path>
+      <path d="M5 12l7-7 7 7"></path>
+    </svg>
+  </button>
 
   <!-- MIUIX 悬浮底部胶囊导航栏 -->
   <nav class="floating-nav" aria-label="主导航">
@@ -886,6 +942,39 @@
       <span>设置</span>
     </button>
   </nav>
+
+  <!-- 电池全部数据底部弹层 -->
+  <div class="mx-sheet-layer" id="healthSheet" hidden>
+    <div class="mx-sheet-dim" data-close></div>
+    <div class="mx-sheet" role="dialog" aria-modal="true" aria-labelledby="healthSheetTitle">
+      <h2 class="mx-sheet__title" id="healthSheetTitle">电池全部数据</h2>
+      <div class="health-sheet-body">
+        <div class="health-sheet-group">实时状态</div>
+        <div class="health-kv"><span>电量 SOC</span><b id="hsSoc">—</b></div>
+        <div class="health-kv"><span>真实 SOC</span><b id="hsBattSoc">—</b></div>
+        <div class="health-kv"><span>单芯电压</span><b id="hsVbat">—</b></div>
+        <div class="health-kv"><span>电池电流</span><b id="hsIbat">—</b></div>
+        <div class="health-kv"><span>电池 / 壳温</span><b id="hsTemp">—</b></div>
+        <div class="health-kv"><span>实时包功率</span><b id="hsPower">—</b></div>
+
+        <div class="health-sheet-group">电量计健康度</div>
+        <div class="health-kv"><span>健康度 SOH</span><b id="hsSoh">—</b></div>
+        <div class="health-kv"><span>循环次数</span><b id="hsCycle">—</b></div>
+        <div class="health-kv"><span>剩余容量 RM</span><b id="hsRm">—</b></div>
+        <div class="health-kv"><span>满充容量 FCC</span><b id="hsFcc">—</b></div>
+        <div class="health-kv"><span>最大压差</span><b id="hsVdiff">—</b></div>
+
+        <div class="health-sheet-group">其他</div>
+        <div class="health-kv"><span>生产日期</span><b id="hsManu">—</b></div>
+        <div class="health-kv"><span>电池通知码</span><b id="hsNotify">—</b></div>
+        <div class="health-kv"><span>预估充满时间</span><b id="hsTtf">—</b></div>
+        <div class="health-kv"><span>关机截止电压</span><b id="hsCutoff">—</b></div>
+      </div>
+      <div class="mx-sheet__actions">
+        <button type="button" class="mx-btn" data-close>关闭</button>
+      </div>
+    </div>
+  </div>
 
   <!-- MIUIX 充电会话选择底部弹层 -->
   <div class="mx-sheet-layer" id="csvSheet" hidden>
@@ -963,6 +1052,6 @@
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="app.js?v=59"></script>
+  <script src="app.js?v=74"></script>
 </body>
 </html>

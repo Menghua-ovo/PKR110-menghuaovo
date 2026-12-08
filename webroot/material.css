@@ -163,13 +163,16 @@ html[data-ui-style="material"] .topbar-left {
   gap: 12px;
 }
 
-html[data-ui-style="material"] .mht-badge {
-  width: 42px;
-  height: 42px;
-  border-radius: 12px;
-  background: var(--md-primary-container);
-  color: var(--md-on-primary-container);
-  font-size: 13px;
+html[data-ui-style="material"] .back-top {
+  border: 0;
+  background: var(--md-surface-container-high);
+  color: var(--md-on-surface-variant);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+}
+
+html[data-ui-style="material"] .back-top:active {
+  background: var(--md-surface-container-highest);
+  color: var(--md-on-surface);
 }
 
 html[data-ui-style="material"] .title-wrap h1 {
@@ -267,7 +270,7 @@ html[data-ui-style="material"] .tab-panel {
 html[data-ui-style="material"] .miuix-card {
   background: var(--md-surface-container-lowest);
   border: 1px solid var(--md-card-border);
-  border-radius: 16px;
+  border-radius: 12px;
   box-shadow: none;
   padding: 16px;
   margin-bottom: 12px;
@@ -327,7 +330,7 @@ html[data-ui-style="material"] .hero-card {
   background: var(--md-primary-container);
   color: var(--md-on-primary-container);
   border: 0;
-  border-radius: 24px;
+  border-radius: 12px;
   padding: 20px;
 }
 
@@ -391,11 +394,39 @@ html[data-ui-style="material"] .hero-card .tele-item b small {
   opacity: 0.7;
 }
 
-/* ---------- 遥测格 / KV ---------- */
-html[data-ui-style="material"] .tele-item {
-  background: var(--md-surface-container);
+/* ---------- 实时功率曲线（Material 3：容器色底 + 主色描边） ---------- */
+html[data-ui-style="material"] .live-chart-wrap {
+  background: var(--md-surface-container-high);
   border-radius: 12px;
-  padding: 12px;
+  color: var(--md-primary);
+}
+
+html[data-ui-style="material"] .live-chart-title {
+  color: var(--md-on-surface-variant);
+}
+
+html[data-ui-style="material"] .live-chart-now {
+  color: var(--md-on-surface);
+}
+
+html[data-ui-style="material"] #liveSvg {
+  color: var(--md-primary);
+}
+
+html[data-ui-style="material"] .live-chart-foot {
+  color: var(--md-outline);
+}
+
+/* ---------- 遥测格 / KV：方案 B —— 去底色，竖分隔线 ---------- */
+html[data-ui-style="material"] .tele-item {
+  background: transparent;
+  border-radius: 0;
+  border-right: 1px solid var(--md-outline-variant);
+  padding: 8px 10px;
+}
+
+html[data-ui-style="material"] .tele-grid .tele-item:nth-child(2n) {
+  border-right: 0;
 }
 
 html[data-ui-style="material"] .tele-item span {
@@ -492,7 +523,7 @@ html[data-ui-style="material"] .miuix-switch.on span {
 /* ---------- 按钮 ---------- */
 html[data-ui-style="material"] .miuix-btn {
   min-height: 40px;
-  border-radius: 20px;
+  border-radius: 12px;
   padding: 10px 20px;
   font-size: 14px;
   font-weight: 500;
@@ -500,7 +531,7 @@ html[data-ui-style="material"] .miuix-btn {
 
 html[data-ui-style="material"] .miuix-btn.small {
   min-height: 36px;
-  border-radius: 18px;
+  border-radius: 12px;
   padding: 8px 16px;
   font-size: 13px;
 }
@@ -540,7 +571,7 @@ html[data-ui-style="material"] .field span {
 html[data-ui-style="material"] .field input {
   background: var(--md-surface-container-high);
   border: 1px solid transparent;
-  border-radius: 12px 12px 4px 4px;
+  border-radius: 8px 8px 4px 4px;
   padding: 12px;
   font-size: 15px;
   font-weight: 500;
@@ -586,7 +617,7 @@ html[data-ui-style="material"] .chip-btn.active {
 html[data-ui-style="material"] .touch-rate-group {
   gap: 0;
   border: 1px solid var(--md-outline);
-  border-radius: 20px;
+  border-radius: 12px;
   overflow: hidden;
 }
 
@@ -608,7 +639,7 @@ html[data-ui-style="material"] .touch-rate-group .chip-btn.active {
 
 html[data-ui-style="material"] .touch-custom-row input {
   background: var(--md-surface-container-high);
-  border-radius: 12px 12px 4px 4px;
+  border-radius: 8px 8px 4px 4px;
 }
 
 html[data-ui-style="material"] .touch-custom-row input:focus {
@@ -620,7 +651,7 @@ html[data-ui-style="material"] .style-segmented {
   gap: 0;
   padding: 0;
   border: 1px solid var(--md-outline);
-  border-radius: 20px;
+  border-radius: 12px;
   overflow: hidden;
   background: transparent;
 }
@@ -691,22 +722,20 @@ html[data-ui-style="material"] .mx-row__summary {
 }
 
 /* ---------- 底部 NavigationBar ---------- */
+/* Material 3 底栏：形态/尺寸完全继承 style.css，仅覆盖配色，
+   确保三套风格的底栏观感一致 */
 html[data-ui-style="material"] .floating-nav {
-  left: 0;
-  bottom: 0;
-  transform: none;
-  width: 100%;
-  height: calc(80px + var(--bottom-inset));
-  padding: 8px 12px calc(8px + var(--bottom-inset));
-  border: 0;
-  border-top: 1px solid var(--md-outline-variant);
-  border-radius: 0;
-  background: var(--md-surface-container);
-  box-shadow: none;
+  border-color: var(--md-outline-variant);
+  /* 半透明容器色，让 backdrop-filter 真正生效 */
+  background: color-mix(in srgb, var(--md-surface-container) 68%, transparent);
+}
+
+html[data-ui-style="material"] .floating-nav::after {
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.5), transparent);
 }
 
 html[data-ui-style="material"] .nav-item {
-  border-radius: 0;
+  border-radius: 999px;
   color: var(--md-on-surface-variant);
   gap: 4px;
   font-size: 12px;
@@ -718,29 +747,30 @@ html[data-ui-style="material"] .nav-item svg {
   height: 24px;
 }
 
+/* 选中药丸：全高圆角，浅底 + 主色字 */
 html[data-ui-style="material"] .nav-item::before {
-  inset: 4px auto auto 50%;
-  width: 64px;
-  height: 32px;
-  border-radius: 16px;
-  transform: translateX(-50%) scale(0.9);
+  inset: 2px;
+  width: auto;
+  height: auto;
+  border-radius: 999px;
+  transform: scale(0.9);
   background: transparent;
 }
 
 html[data-ui-style="material"] .nav-item.active::before {
   opacity: 1;
-  transform: translateX(-50%) scale(1);
-  background: var(--md-secondary-container);
+  transform: scale(1);
+  background: color-mix(in srgb, var(--md-primary) 16%, transparent);
 }
 
 html[data-ui-style="material"] .nav-item.active {
-  color: var(--md-on-secondary-container);
+  color: var(--md-primary);
 }
 
 /* ---------- 保存栏 ---------- */
 html[data-ui-style="material"] .save-bar {
   bottom: calc(88px + var(--bottom-inset));
-  border-radius: 16px;
+  border-radius: 12px;
   background: var(--md-surface-container-high);
   color: var(--md-on-surface);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
@@ -846,37 +876,36 @@ html[data-ui-style="material"] .busybar span {
 }
 
 /* ---------- 状态模块 / 设置 / 关于 ---------- */
+/* 状态磁贴：方案 B —— 去底色，用左侧色条表示状态 */
 html[data-ui-style="material"] .status-tile {
-  background: var(--md-surface-container);
-  border-radius: 12px;
-  border-color: transparent;
+  background: transparent;
+  border-radius: 0;
+  border: 0;
+  border-left: 3px solid var(--md-outline);
 }
 
 html[data-ui-style="material"] .status-tile.ok {
-  background: var(--md-success-container);
-  border-color: transparent;
+  border-left-color: var(--md-success);
 }
 
 html[data-ui-style="material"] .status-tile.warn {
-  background: var(--md-warning-container);
-  border-color: transparent;
+  border-left-color: var(--md-warning);
 }
 
 html[data-ui-style="material"] .status-tile.danger {
-  background: var(--md-error-container);
-  border-color: transparent;
+  border-left-color: var(--md-error);
 }
 
-html[data-ui-style="material"] .status-tile.ok .status-tile-head,
-html[data-ui-style="material"] .status-tile.ok .status-tile-main,
-html[data-ui-style="material"] .status-tile.ok .status-tile-sub {
-  color: var(--md-on-primary-container);
+html[data-ui-style="material"] .status-tile .status-tile-head {
+  color: var(--md-on-surface-variant);
 }
 
-html[data-ui-style="material"] .status-tile.warn .status-tile-head,
-html[data-ui-style="material"] .status-tile.warn .status-tile-main,
-html[data-ui-style="material"] .status-tile.warn .status-tile-sub {
+html[data-ui-style="material"] .status-tile .status-tile-main {
   color: var(--md-on-surface);
+}
+
+html[data-ui-style="material"] .status-tile .status-tile-sub {
+  color: var(--md-outline);
 }
 
 html[data-ui-style="material"] .status-tile.ok .status-dot,
@@ -888,7 +917,7 @@ html[data-ui-style="material"] .status-tile.danger .status-dot {
 html[data-ui-style="material"] .mx-select {
   background-color: var(--md-surface-container-high);
   border-color: transparent;
-  border-radius: 12px 12px 4px 4px;
+  border-radius: 8px 8px 4px 4px;
 }
 
 html[data-ui-style="material"] .mx-select:focus {

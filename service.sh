@@ -112,8 +112,112 @@ zram_boot_apply() {
     return 0
 }
 
-service_lock_acquire() {
-    local opid="" try=0 w=0
+# 2% 防超级省电守护：独立后台循环，仅在 LOW_BATT_HOLD_ENABLE=1 时工作。
+# 设计要点：
+#   - 按电量分档调整轮询间隔，低电量时更密，避免额外耗电
+#   - 只在“已伪装”时才写 reset，避免无谓干扰系统电量
+#   - 插电立即恢复真实电量，防止充电时 UI 卡在 2%
+#   - 关闭开关或服务退出时无条件 reset，保证不残留伪装
+low_batt_hold_loop() {
+    local uisoc=0 interval=240 faked=0 chg=0
+    echo "[$(log_ts)] low_batt_hold loop start (parent=$$)" >> "$LOG"
+    while true; do
+        # 每次循环重新读配置，支持 WebUI 热切换而无需重启
+        conf_parse_file "$MODDIR/menghua_ace5pro.conf"
+        if [ "$LOW_BATT_HOLD_ENABLE" != "1" ]; then
+            if [ "$faked" = "1" ]; then
+                dumpsys battery reset >/dev/null 2>&1 || true
+                echo "[$(log_ts)] low_batt_hold reset (disabled)" >> "$LOG"
+                faked=0
+            fi
+            sleep 30
+            continue
+        fi
+
+        read_num_val "$LOW_BATT_SOC_NODE"; uisoc=$_rv
+
+        # 分档轮询：电量越低越密
+        if [ "$uisoc" -le 5 ]; then interval=3
+        elif [ "$uisoc" -le 20 ]; then interval=10
+        elif [ "$uisoc" -le 80 ]; then interval=120
+        else interval=240
+        fi
+
+        # 是否在充电（有线或无线）
+        chg=0
+        read_val /sys/class/power_supply/usb/online
+        [ "$_rv" = "1" ] && chg=1
+        if [ "$chg" = "0" ]; then
+            read_val "$LOW_BATT_WLS_NODE"
+            [ "$_rv" != "0" ] && [ -n "$_rv" ] && chg=1
+        fi
+
+        if [ "$uisoc" -le 2 ] && [ "$faked" = "0" ]; then
+            dumpsys battery set level 2 >/dev/null 2>&1 && {
+                faked=1
+                echo "[$(log_ts)] low_batt_hold fake=2 (soc=$uisoc)" >> "$LOG"
+            }
+        elif [ "$faked" = "1" ] && { [ "$uisoc" -gt 2 ] || [ "$chg" = "1" ]; }; then
+            dumpsys battery reset >/dev/null 2>&1 && {
+                faked=0
+                echo "[$(log_ts)] low_batt_hold reset (soc=$uisoc chg=$chg)" >> "$LOG"
+            }
+        fi
+
+        sleep "$interval"
+    done
+}
+
+# 判断某个 pid 是否确实是我们的守护进程。
+# 只靠 kill -0 不够：Android 重启后 pid 会被复用，旧 pid 文件可能恰好
+# 命中一个无关进程，导致 ensure 误判“已在运行”而永不启动。
+# 这里额外校验 /proc/<pid>/cmdline 是否包含本模块路径。
+low_batt_pid_alive() {
+    local p=$1
+    is_num "$p" && [ "$p" -gt 1 ] || return 1
+    kill -0 "$p" 2>/dev/null || return 1
+    # cmdline 里应能看到本模块的 service.sh 路径；读不到时退回信任 kill -0
+    # 用 grep -F 做字面匹配，避免路径中的特殊字符被当成正则
+    if [ -r "/proc/$p/cmdline" ]; then
+        if tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null | grep -qF "$MODDIR"; then
+            return 0
+        fi
+        return 1
+    fi
+    return 0
+}
+
+# 确保伪装守护在运行；服务退出时由 low_batt_hold_stop 兜底 reset
+low_batt_hold_ensure() {
+    local pidfile="$LOGDIR/.low_batt.pid" opid=""
+    [ -r "$pidfile" ] && read -r opid < "$pidfile" 2>/dev/null
+    if low_batt_pid_alive "$opid"; then
+        return 0
+    fi
+    # 残留或失效的 pid 文件，先清掉再启动
+    rm -f "$pidfile" 2>/dev/null
+    low_batt_hold_loop >> "$LOGDIR/low_batt.log" 2>&1 &
+    echo $! > "$pidfile" 2>/dev/null
+    echo "[$(log_ts)] low_batt_hold spawned pid=$(cat "$pidfile" 2>/dev/null)" >> "$LOG"
+    return 0
+}
+
+low_batt_hold_stop() {
+    local pidfile="$LOGDIR/.low_batt.pid" opid=""
+    [ -r "$pidfile" ] && read -r opid < "$pidfile" 2>/dev/null
+    # 只在确认是本模块守护进程时才 kill，避免误杀复用同一 pid 的无关进程
+    if low_batt_pid_alive "$opid"; then
+        kill "$opid" 2>/dev/null
+        sleep 1
+        kill -9 "$opid" 2>/dev/null
+    fi
+    rm -f "$pidfile" 2>/dev/null
+    # 无条件恢复真实电量，避免残留伪装
+    dumpsys battery reset >/dev/null 2>&1 || true
+    return 0
+}
+
+service_lock_acquire() {    local opid="" try=0 w=0
     if service_other_instance_running; then
         return 1
     fi
@@ -164,7 +268,7 @@ if ! service_lock_acquire; then
     exit 0
 fi
 
-trap 'service_lock_release' EXIT
+trap 'low_batt_hold_stop; service_lock_release' EXIT
 trap 'exit 143' TERM
 trap 'exit 130' INT
 trap 'exit 129' HUP
@@ -300,6 +404,9 @@ touch_loop_ensure
 # ZRAM 接管：开机完成后按配置应用一次；失败只记日志，不影响充电服务
 zram_boot_apply
 
+# 2% 防超级省电守护：常驻后台，内部按开关状态自行启停伪装
+low_batt_hold_ensure
+
 # 内置 menghua_ace5pro_power_policy.ko 源自一加13 ColorOS16 6.6.118-4k 构建，已在一加 Ace 5 Pro
 # 6.6.118 系列内核（含 17.0.0.101）实测可加载，四类钩子均可用。
 # 闸门放宽为 6.6.118*：加载成功后再用 puc_stat 的 kprobe_ok/poisoned 判定钩子是否真正可用；
@@ -365,6 +472,7 @@ export LOG_DIR="$LOGDIR"
 export CONF="$MODDIR/menghua_ace5pro.conf"
 while true; do
     touch_loop_ensure
+    low_batt_hold_ensure
     if menghua_ace5pro_is_running; then
         echo "[$(log_ts)] menghua_ace5pro already running -> skip wait & pre-start clear" >> "$LOG"
         sleep 60

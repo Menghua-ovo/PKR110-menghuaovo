@@ -233,6 +233,8 @@ cmd_status() {
     local media_cfg=30 media_raw="" media_active=0 media_managed=0
     local zram_sup=0 zram_on=0 zram_swap=0 zram_mb=0 zram_algo="" zram_algos="" zram_managed=0
     local csv_sessions=0
+    local health_cycle="" health_soh="" health_rm="" health_fcc="" health_vdiff="" health_manu="" health_notify="" health_ttf=""
+    local low_batt_pid=0
 
     if [ -f "$PROP" ]; then
         while IFS='=' read -r k v || [ -n "$k" ]; do
@@ -268,6 +270,17 @@ EOF
 
     read_num_val "$ADP"; adp_pw=$_rv
     read_num_val "$CPA"; cpa_pw=$_rv
+
+    # 电池健康：全部走语义明确的独立节点，见 health_read_bcc
+    health_read_bcc
+    health_cycle=$_h_cycle
+    health_soh=$_h_soh
+    health_rm=$_h_rm
+    health_fcc=$_h_fcc
+    health_vdiff=$_h_vdiff
+    read_val "$HEALTH_MANU"; health_manu=$_rv
+    read_val "$HEALTH_NOTIFY"; health_notify=$_rv
+    read_val "$HEALTH_TTF"; health_ttf=$_rv
 
     conf_parse_file "$CONF"
 
@@ -537,6 +550,14 @@ EOF
     echo "BATT_RM=$batt_rm"
     echo "BATT_FCC=$batt_fcc"
     echo "BATT_SOH=$batt_soh"
+    echo "HEALTH_CYCLE=${health_cycle:-}"
+    echo "HEALTH_SOH=${health_soh:-}"
+    echo "HEALTH_RM=${health_rm:-}"
+    echo "HEALTH_FCC=${health_fcc:-}"
+    echo "HEALTH_VDIFF=${health_vdiff:-}"
+    echo "HEALTH_MANU=${health_manu:-}"
+    echo "HEALTH_NOTIFY=${health_notify:-}"
+    echo "HEALTH_TTF=${health_ttf:-}"
     echo "ADAPTER_POWER=$adp_pw"
     echo "DYN_CAP=$dyn_cap"
     echo "DYN_CEILING=$dyn_ceil"
@@ -582,6 +603,19 @@ EOF
     echo "CFG_LADDER_MV_MARGIN=$LADDER_MV_MARGIN"
     echo "CFG_SHUTDOWN_ENABLE=$SHUTDOWN_ENABLE"
     echo "CFG_SHUTDOWN_VOLTAGE=$SHUTDOWN_VOLTAGE"
+    echo "CFG_LOW_BATT_HOLD_ENABLE=$LOW_BATT_HOLD_ENABLE"
+    # 运行态：守护是否真在跑（pid 存活且 cmdline 指向本模块，避免重启后 pid 复用误判）
+    if [ -r "$LOGDIR/.low_batt.pid" ]; then
+        read -r _lbpid < "$LOGDIR/.low_batt.pid" 2>/dev/null
+        if is_num "$_lbpid" && [ "$_lbpid" -gt 1 ] && kill -0 "$_lbpid" 2>/dev/null; then
+            if [ -r "/proc/$_lbpid/cmdline" ]; then
+                tr '\0' ' ' < "/proc/$_lbpid/cmdline" 2>/dev/null | grep -qF "$MODDIR" && low_batt_pid=$_lbpid
+            else
+                low_batt_pid=$_lbpid
+            fi
+        fi
+    fi
+    echo "LOW_BATT_PID=${low_batt_pid:-0}"
     echo "CFG_TOUCH_ENABLE=$TOUCH_ENABLE"
     echo "CFG_TOUCH_RATE=$TOUCH_RATE"
     echo "TOUCH_AVAILABLE=$touch_avail"
@@ -797,6 +831,7 @@ cmd_set_conf() {
     conf_parse_file "$CONF"
     local old_ufcs=$UFCS_ENABLE old_vooc=$VOOC_ENABLE old_pps=$PPS_ENABLE old_pps55=$PPS_55W_ENABLE
     local old_shutdown_en=$SHUTDOWN_ENABLE old_shutdown_v=$SHUTDOWN_VOLTAGE
+    local old_low_batt=$LOW_BATT_HOLD_ENABLE
     local old_touch_en=$TOUCH_ENABLE old_touch_rate=$TOUCH_RATE
     local old_media=$MEDIA_VOLUME_STEPS
     local old_zram_en=$ZRAM_ENABLE old_zram_algo=$ZRAM_ALGO old_zram_size=$ZRAM_SIZE_MB
@@ -883,6 +918,13 @@ cmd_set_conf() {
     # 关机电压与充电接管/高温状态无关，保存后立即生效；运行中的 menghua_ace5pro_power_policy.sh 也会热重载同值。
     if [ "$SHUTDOWN_ENABLE" != "$old_shutdown_en" ] || [ "$SHUTDOWN_VOLTAGE" != "$old_shutdown_v" ]; then
         sync_shutdown_voltage "$SHUTDOWN_ENABLE" "$SHUTDOWN_VOLTAGE" || true
+    fi
+
+    # 2% 防省电：关闭时立即恢复真实电量，避免残留伪装
+    if [ "$LOW_BATT_HOLD_ENABLE" != "$old_low_batt" ]; then
+        if [ "$LOW_BATT_HOLD_ENABLE" != "1" ]; then
+            dumpsys battery reset >/dev/null 2>&1 || true
+        fi
     fi
 
     webui_lock_release

@@ -299,6 +299,39 @@ if [ -f "$_new_conf" ]; then
     grep -q '^ZRAM_SIZE_MB=' "$_new_conf" 2>/dev/null || {
         printf 'ZRAM_SIZE_MB=16384\n' >> "$_new_conf"
     }
+    # V2.0.0 新增：2% 防超级省电（默认关闭）
+    grep -q '^LOW_BATT_HOLD_ENABLE=' "$_new_conf" 2>/dev/null || {
+        printf '\n# ---- 2%% 防超级省电 ----\n# 1 = 电量 <=2%% 时伪装显示为 2%%，避免系统强制进入超级省电；0 = 不干预（默认）\nLOW_BATT_HOLD_ENABLE=0\n' >> "$_new_conf"
+    }
+fi
+
+# ---- 合并解容辅助 DTBO（dtbo_desc_module）的 2% 防省电开关并移除，避免双份 dumpsys 伪装 ----
+# 该模块的 service.sh 常驻循环用 dumpsys battery set level 2 防止超级省电，
+# 与本模块 LOW_BATT_HOLD_ENABLE 功能重复。这里读取它的启用状态合并为开关值后移除。
+# 注意：该模块的 deep_dischg 复位与 bcc_current 放开不搬入（会与智能温控冲突）。
+_dtbo_old=/data/adb/modules/dtbo_desc_module
+if [ -d "$_dtbo_old" ] && [ "$_dtbo_old" != "$_modpath_norm" ]; then
+    _dtbo_active=1
+    [ -f "$_dtbo_old/disable" ] && _dtbo_active=0
+    # 只有当对方确实在跑 2% 伪装时才把本模块开关打开
+    _dtbo_has_fake=0
+    if [ -f "$_dtbo_old/service.sh" ] && grep -q 'dumpsys battery set level' "$_dtbo_old/service.sh" 2>/dev/null; then
+        _dtbo_has_fake=1
+    fi
+    if [ -f "$_new_conf" ] && [ "$_dtbo_active" = "1" ] && [ "$_dtbo_has_fake" = "1" ]; then
+        _set_conf_key LOW_BATT_HOLD_ENABLE 1 "$_new_conf"
+        ui_print "- 已合并 2% 防省电开关：开启（原解容辅助模块正在伪装电量）"
+    elif [ "$_dtbo_active" != "1" ]; then
+        ui_print "- 解容辅助 DTBO 处于禁用状态，仅移除模块，2% 防省电保持关闭"
+    fi
+    touch "$_dtbo_old/disable" "$_dtbo_old/remove" 2>/dev/null
+    pkill -f "$_dtbo_old/service.sh" 2>/dev/null
+    rm -rf "$_dtbo_old" 2>/dev/null
+    if [ -d "$_dtbo_old" ]; then
+        ui_print "- 警告: 解容辅助 DTBO 未能完全删除，已标记 remove（重启后不再加载）"
+    else
+        ui_print "- 已移除解容辅助 DTBO，2% 防省电由本模块统一接管"
+    fi
 fi
 
 # 生成模块 system.prop（resetprop 在开机时写入只读属性 ro.config.media_vol_steps）

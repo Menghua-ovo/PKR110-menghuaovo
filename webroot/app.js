@@ -164,8 +164,13 @@
     volumeCustomOpen: false,
     zramCustomOpen: false,
     zramAlgoSig: "",
+    liveBuf: [],
+    healthOpen: false,
     busy: false
   };
+
+  // 实时曲线：每 POLL_MS 采一点，保留最近 10 分钟（240 点）
+  var LIVE_MAX = 240;
 
   var csvDetailPlot = null;
   var scrubX = 0, scrubPending = false;
@@ -971,8 +976,125 @@
     }
   }
 
-  function renderStatus(d) {
-    d.CFG_UFCS_ENABLE = d.CFG_UFCS_ENABLE === "0" ? "0" : "1";
+  // ---- 实时功率曲线 ----
+  // 数据完全来自已有轮询结果，不新增后端请求：
+  // 每次 loadStatus 成功后把 PACK_MW/IBAT_MA/BATT_TEMP/UI_SOC 追加进环形缓冲，
+  // 插电时绘制实时功率，未插电时保留最后一次会话的走势。
+  function livePush(d) {
+    var mw = num(d.PACK_MW, 0);
+    var pt = {
+      ts: Date.now(),
+      power: mw / 1000,
+      ibat: Math.abs(num(d.IBAT_MA, 0)),
+      temp: num(d.BATT_TEMP, 0) / 10,
+      soc: num(d.UI_SOC, 0),
+      online: d.WIRED_ONLINE === "1"
+    };
+    var buf = state.liveBuf;
+    buf.push(pt);
+    while (buf.length > LIVE_MAX) buf.shift();
+  }
+
+  function liveRender() {
+    var svg = $("liveSvg");
+    if (!svg) return;
+    var buf = state.liveBuf;
+    var nowEl = $("liveChartNow");
+    var rangeEl = $("liveChartRange");
+    var hintEl = $("liveChartHint");
+
+    // 清空画布
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+
+    if (buf.length < 2) {
+      if (nowEl) nowEl.textContent = "— W";
+      if (rangeEl) rangeEl.textContent = "等待数据";
+      return;
+    }
+
+    var W = 340, H = 76, padT = 8, padB = 8;
+    var vals = [];
+    for (var i = 0; i < buf.length; i++) vals.push(buf[i].power);
+    var hi = Math.max.apply(null, vals);
+    var lo = Math.min.apply(null, vals);
+    // 纵轴留 10% 余量并避免 0 跨度
+    var span = hi - lo;
+    if (span < 1) { span = 1; }
+    var top = hi + span * 0.1;
+    var bot = Math.max(0, lo - span * 0.1);
+    var rng = top - bot || 1;
+
+    var pts = [];
+    for (var j = 0; j < buf.length; j++) {
+      var x = buf.length === 1 ? 0 : (j / (buf.length - 1)) * W;
+      var y = padT + (1 - (buf[j].power - bot) / rng) * (H - padT - padB);
+      pts.push([x, y]);
+    }
+
+    var NS = "http://www.w3.org/2000/svg";
+    function el(name, attrs) {
+      var e = document.createElementNS(NS, name);
+      for (var k in attrs) { if (attrs.hasOwnProperty(k)) e.setAttribute(k, attrs[k]); }
+      return e;
+    }
+
+    // 渐变填充
+    var defs = el("defs", {});
+    var grad = el("linearGradient", { id: "liveGrad", x1: "0", y1: "0", x2: "0", y2: "1" });
+    grad.appendChild(el("stop", { offset: "0%", "stop-color": "currentColor", "stop-opacity": "0.28" }));
+    grad.appendChild(el("stop", { offset: "100%", "stop-color": "currentColor", "stop-opacity": "0" }));
+    defs.appendChild(grad);
+    svg.appendChild(defs);
+
+    var line = pts.map(function (p, idx) { return (idx === 0 ? "M" : "L") + p[0].toFixed(1) + " " + p[1].toFixed(1); }).join(" ");
+    svg.appendChild(el("path", {
+      d: line + " L" + W + " " + H + " L0 " + H + " Z",
+      fill: "url(#liveGrad)",
+      stroke: "none"
+    }));
+    svg.appendChild(el("path", {
+      d: line,
+      fill: "none",
+      stroke: "currentColor",
+      "stroke-width": "1.8",
+      "stroke-linejoin": "round",
+      "stroke-linecap": "round",
+      "vector-effect": "non-scaling-stroke"
+    }));
+
+    // 末端圆点
+    var last = pts[pts.length - 1];
+    svg.appendChild(el("circle", { cx: last[0].toFixed(1), cy: last[1].toFixed(1), r: "2.6", fill: "currentColor" }));
+
+    if (nowEl) nowEl.textContent = buf[buf.length - 1].power.toFixed(1) + " W";
+    if (rangeEl) {
+      var spanMin = Math.max(1, Math.round((buf[buf.length - 1].ts - buf[0].ts) / 60000));
+      rangeEl.textContent = "峰值 " + hi.toFixed(1) + " W · 跨度 " + spanMin + " 分钟";
+    }
+    if (hintEl) {
+      hintEl.textContent = buf[buf.length - 1].online ? "实时 · 最近 10 分钟" : "未插电 · 最后一段走势";
+    }
+  }
+
+  function renderHealth(d) {
+    var soh = d.BATT_SOH;
+    if ($("healthSoh")) $("healthSoh").textContent = soh && soh !== "0" ? soh : "—";
+    if ($("healthCycle")) $("healthCycle").textContent = d.HEALTH_CYCLE || "—";
+
+    var rm = num(d.BATT_RM, 0);
+    var fcc = num(d.BATT_FCC, 0);
+    if ($("healthCap")) {
+      $("healthCap").textContent = (rm > 0 && fcc > 0) ? (rm + " / " + fcc) : "—";
+    }
+    // 截止电压：取运行期实际生效值，未启用时显示原厂 3100
+    if ($("healthCutoff")) {
+      var cut = num(d.EFF_SHUTDOWN_VOLTAGE, 0);
+      var cutEn = d.EFF_SHUTDOWN_ENABLE === "1" || d.CFG_SHUTDOWN_ENABLE === "1";
+      $("healthCutoff").textContent = cut > 0 ? (cutEn ? cut : "3100") : "—";
+    }
+  }
+
+  function renderStatus(d) {    d.CFG_UFCS_ENABLE = d.CFG_UFCS_ENABLE === "0" ? "0" : "1";
     d.CFG_VOOC_ENABLE = d.CFG_VOOC_ENABLE === "0" ? "0" : "1";
     d.CFG_PPS_ENABLE  = d.CFG_PPS_ENABLE  === "0" ? "0" : "1";
     d.CFG_FULL_HOOK_ENABLE   = d.CFG_FULL_HOOK_ENABLE   === "1" ? "1" : "0";
@@ -1038,6 +1160,7 @@
 
     $("vbatVal").textContent = d.VBAT_MV || "—";
     $("ibatVal").textContent = d.IBAT_MA || "—";
+    if ($("battSocVal")) $("battSocVal").textContent = d.UI_SOC || "—";
     var bt = (num(d.BATT_TEMP, 0) / 10).toFixed(1);
     var st = (num(d.SHELL_TEMP, 0) / 10).toFixed(1);
     $("tempVal").textContent = bt + " / " + st;
@@ -1047,15 +1170,18 @@
 
     var hasDynCeil = d.DYN_CEILING && num(d.DYN_CEILING, 0) > 0;
     var effCeil = hasDynCeil ? d.DYN_CEILING : "—";
-    var capVal = (d.DYN_CAP || "0") + " / " + effCeil;
+    $("capVal").textContent = d.DYN_CAP || "—";
     $("targetVal").textContent = d.LAST_TARGET_MA || "0";
-    $("targetUnit").textContent = "mA · 实际请求";
+    $("targetUnit").textContent = "mA";
 
     // 智能温控（闭环）状态
-    $("curveCeilBadge").textContent = hasDynCeil ? ("当前温限 " + effCeil + " mA") : "当前温限 —";
+    $("curveCeilBadge").textContent = hasDynCeil ? ("温限 " + effCeil + " mA") : "温限 —";
     if ($("thermalTemp")) $("thermalTemp").textContent = bt;
     if ($("thermalTargetVal")) $("thermalTargetVal").textContent = (num(d.CFG_THERMAL_TARGET, 450) / 10).toFixed(1);
     if ($("thermalCeil")) $("thermalCeil").textContent = effCeil;
+    if ($("thermalEngage")) {
+      $("thermalEngage").textContent = (num(d.CFG_ENGAGE_MAX_TEMP, 500) / 10).toFixed(1);
+    }
     var thermalActive = hasDynCeil || d.CTL_PHASE === "engaged" || d.CTL_PHASE === "cv_only" || d.CTL_PHASE === "hard_red" || d.CTL_PHASE === "emerg";
     var hasThermalPred = d.THERMAL_PRED !== undefined && d.THERMAL_PRED !== "" && isFinite(Number(d.THERMAL_PRED)) && (thermalActive || num(d.THERMAL_PRED, 0) !== 0);
     if ($("thermalPred")) $("thermalPred").textContent = hasThermalPred ? (num(d.THERMAL_PRED, 0) / 10).toFixed(1) : "—";
@@ -1102,6 +1228,25 @@
       } else {
         sdEl.classList.add("offline");
         sdEl.textContent = "原厂 3100 mV";
+      }
+    }
+
+    // 2% 防超级省电
+    var lowBattOn = d.CFG_LOW_BATT_HOLD_ENABLE === "1";
+    var lowBattPid = num(d.LOW_BATT_PID, 0);
+    setSwitch("lowBattSwitch", lowBattOn);
+    if ($("lowBattPill")) {
+      var lbEl = $("lowBattPill");
+      lbEl.className = "node-pill";
+      if (!lowBattOn) {
+        lbEl.classList.add("offline");
+        lbEl.textContent = "已关闭";
+      } else if (lowBattPid > 1) {
+        lbEl.classList.add("ok");
+        lbEl.textContent = "守护运行中";
+      } else {
+        lbEl.classList.add("warn");
+        lbEl.textContent = "待重启生效";
       }
     }
 
@@ -1256,6 +1401,9 @@
     renderModuleStatus(d);
     renderVolumeControls(d);
     renderZramControls(d);
+    livePush(d);
+    liveRender();
+    renderHealth(d);
 
     var activeEl = document.activeElement;
     var editingTuning = !!(activeEl && activeEl.tagName === "INPUT" && $("tab-tuning") && $("tab-tuning").contains(activeEl));
@@ -1633,6 +1781,71 @@
       opts[i].setAttribute("aria-selected", opts[i].getAttribute("data-v") === cur ? "true" : "false");
     }
     if ($("csvSelectValue")) $("csvSelectValue").textContent = cur || "—";
+  }
+
+  // ---- 电池全部数据弹层 ----
+  function fillHealthSheet(d) {
+    function setv(id, v) { if ($(id)) $(id).textContent = (v === "" || v === undefined || v === null) ? "—" : v; }
+    var bt = (num(d.BATT_TEMP, 0) / 10).toFixed(1);
+    var st = (num(d.SHELL_TEMP, 0) / 10).toFixed(1);
+    setv("hsSoc", d.UI_SOC ? d.UI_SOC + " %" : "—");
+    setv("hsBattSoc", d.BATT_SOC ? d.BATT_SOC + " %" : "—");
+    setv("hsVbat", d.VBAT_MV ? d.VBAT_MV + " mV" : "—");
+    setv("hsIbat", d.IBAT_MA ? d.IBAT_MA + " mA" : "—");
+    setv("hsTemp", bt + " / " + st + " °C");
+    setv("hsPower", (num(d.PACK_MW, 0) / 1000).toFixed(1) + " W");
+
+    setv("hsSoh", (d.HEALTH_SOH && d.HEALTH_SOH !== "0") ? d.HEALTH_SOH + " %" : ((d.BATT_SOH && d.BATT_SOH !== "0") ? d.BATT_SOH + " %" : "—"));
+    setv("hsCycle", d.HEALTH_CYCLE ? d.HEALTH_CYCLE + " 次" : "—");
+    setv("hsRm", d.HEALTH_RM ? d.HEALTH_RM + " mAh" : (d.BATT_RM ? d.BATT_RM + " mAh" : "—"));
+    setv("hsFcc", d.HEALTH_FCC ? d.HEALTH_FCC + " mAh" : (d.BATT_FCC ? d.BATT_FCC + " mAh" : "—"));
+    setv("hsVdiff", d.HEALTH_VDIFF ? d.HEALTH_VDIFF + " mV" : "—");
+
+    setv("hsManu", d.HEALTH_MANU || "—");
+    setv("hsNotify", d.HEALTH_NOTIFY !== undefined && d.HEALTH_NOTIFY !== "" ? d.HEALTH_NOTIFY : "—");
+    var ttf = num(d.HEALTH_TTF, 0);
+    setv("hsTtf", ttf > 0 ? Math.round(ttf / 60) + " 分钟" : "—");
+
+    var cut = num(d.EFF_SHUTDOWN_VOLTAGE, 0);
+    var cutEn = d.EFF_SHUTDOWN_ENABLE === "1" || d.CFG_SHUTDOWN_ENABLE === "1";
+    setv("hsCutoff", cut > 0 ? (cutEn ? cut : 3100) + " mV" : "—");
+  }
+
+  function openHealthSheet() {
+    var layer = $("healthSheet");
+    if (!layer) return;
+    if (state.status) fillHealthSheet(state.status);
+    var sheet = layer.querySelector(".mx-sheet");
+    if (!sheet) return;
+    layer.classList.remove("is-open");
+    sheet.classList.remove("is-in", "is-out");
+    layer.hidden = false;
+    syncScrollLock();
+    var started = false;
+    function startAnim() {
+      if (started) return;
+      started = true;
+      layer.classList.add("is-open");
+      sheet.classList.add("is-in");
+    }
+    requestAnimationFrame(function () { requestAnimationFrame(startAnim); });
+    setTimeout(startAnim, 32);
+  }
+
+  function closeHealthSheet() {
+    var layer = $("healthSheet");
+    if (!layer || layer.hidden) return;
+    var sheet = layer.querySelector(".mx-sheet");
+    if (sheet) {
+      sheet.classList.remove("is-in");
+      sheet.classList.add("is-out");
+    }
+    layer.classList.remove("is-open");
+    setTimeout(function () {
+      layer.hidden = true;
+      if (sheet) sheet.classList.remove("is-out");
+      syncScrollLock();
+    }, 240);
   }
 
   function openCsvSheet() {
@@ -2331,6 +2544,8 @@
 
   function renderCsvChart(points) {
     var svg = $("csvSvg");
+    // 诊断页已改为按钮入口，内嵌预览图不再存在；保留函数供详细弹窗复用
+    if (!svg) return;
     if (!points.length) {
       svg.innerHTML = '<text x="170" y="78" text-anchor="middle" fill="var(--mx-text-muted)" font-size="12">该会话暂无有效采样点</text>';
       return;
@@ -2415,6 +2630,7 @@
       navs[j].classList.toggle("active", navs[j].getAttribute("data-tab") === tab);
     }
     state.tab = tab;
+    if (typeof state.syncBackTop === "function") state.syncBackTop();
     clearSlideWait();
     if (tab === "diag") {
       afterSlide(function () {
@@ -2676,6 +2892,129 @@
     applyAccent(getAccent(), false);
   }
 
+  // 返回顶部：仅当前 tab 面板滚动超过阈值时显示
+  function bindBackTop() {
+    var btn = $("backTopBtn");
+    if (!btn) return;
+    var THRESHOLD = 320;
+    var ticking = false;
+
+    function currentPanel() {
+      return $("tab-" + state.tab);
+    }
+
+    function sync() {
+      ticking = false;
+      var p = currentPanel();
+      var show = !!(p && p.scrollTop > THRESHOLD);
+      btn.hidden = false; // 先解除 hidden，交给 class 控制可见性
+      btn.classList.toggle("is-visible", show);
+    }
+
+    function onScroll() {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(sync);
+    }
+
+    // 每个面板独立滚动，需分别监听
+    var panels = document.querySelectorAll(".tab-panel");
+    for (var i = 0; i < panels.length; i++) {
+      panels[i].addEventListener("scroll", onScroll, { passive: true });
+    }
+
+    btn.addEventListener("click", function () {
+      var p = currentPanel();
+      if (!p) return;
+      try {
+        p.scrollTo({ top: 0, behavior: "smooth" });
+      } catch (e) {
+        p.scrollTop = 0;
+      }
+    });
+
+    // tab 切换后重新评估（不同面板滚动位置不同）
+    state.syncBackTop = sync;
+    sync();
+  }
+
+  // ---- 外链跳转：优先唤起本机 App（方案三：三级降级） ----
+  //
+  // 背景：KernelSU WebUI 跑在 WebView 内，iframe 触发自定义 scheme 在
+  // 现代 WebView 中会被静默拦截，window.open 也常被禁用。
+  // 因此按可靠性从高到低分三级：
+  //   ① ksu.exec 调 `am start`（root shell，KernelSU 环境下确定可用）
+  //   ② 顶层 location.href 跳 scheme（WebView 通常允许顶层导航）
+  //   ③ 回退浏览器打开 https 链接
+  function openExternal(scheme, fallback, label) {
+    var settled = false;
+    var timers = [];
+
+    function done() {
+      settled = true;
+      for (var i = 0; i < timers.length; i++) clearTimeout(timers[i]);
+      timers.length = 0;
+    }
+
+    function toFallback(reason) {
+      if (settled) return;
+      done();
+      try {
+        window.open(fallback, "_blank", "noopener");
+      } catch (e) {
+        try { location.href = fallback; } catch (e2) {}
+      }
+      toast("未能唤起 App，已改用浏览器打开" + (label ? "（" + label + "）" : ""));
+    }
+
+    // ① ksu.exec 调 am start —— 成功即视为已处理
+    if (hasKsu()) {
+      try {
+        var cmd = 'am start -a android.intent.action.VIEW -d "' + scheme.replace(/"/g, '') + '"';
+        window.ksu.exec(cmd, function (errno, stdout, stderr) {
+          // errno 非 0 或输出含 Error 视为失败，交给下一级
+          if (errno && errno !== 0) { toFallback("am_start_failed"); }
+        });
+        // am start 是同步的，给 600ms 观察窗口；无回调则视为已发出
+        timers.push(setTimeout(function () {
+          if (!settled) done();
+        }, 600));
+        return;
+      } catch (e) {}
+    }
+
+    // ② 顶层导航到 scheme
+    try {
+      location.href = scheme;
+    } catch (e) {
+      toFallback("location_failed");
+      return;
+    }
+    // 若页面仍在前台（没被切走），1.5s 后回退浏览器
+    timers.push(setTimeout(function () {
+      // 切到后台时 document.hidden 会变 true，说明 App 已接管
+      if (document.hidden) { done(); return; }
+      toFallback("no_response");
+    }, 1500));
+  }
+
+  function bindAboutLinks() {
+    var pairs = [
+      ["openGithubBtn", "GitHub"],
+      ["openCoolapkBtn", "酷安"]
+    ];
+    for (var i = 0; i < pairs.length; i++) {
+      (function (id, label) {
+        onEl(id, "click", function () {
+          var scheme = this.getAttribute("data-scheme");
+          var fallback = this.getAttribute("data-fallback");
+          if (!scheme || !fallback) return;
+          openExternal(scheme, fallback, label);
+        });
+      })(pairs[i][0], pairs[i][1]);
+    }
+  }
+
   function bindEvents() {
     // Tab 2 表单输入级事件委托：实时与 formBaseline 比对更新 dirty 状态
     (function bindDirtyDelegation() {
@@ -2775,6 +3114,27 @@
             setSwitch("shutdownSwitch", prevVal === "1");
           }
         });
+      });
+    });
+
+    // 2% 防超级省电开关：写入配置，后端守护按开关状态自行启停
+    onEl("lowBattSwitch", "click", function () {
+      enqueueMutation(async function () {
+        if (!state.status) return;
+        var prevVal = state.status.CFG_LOW_BATT_HOLD_ENABLE === "1" ? "1" : "0";
+        var next = prevVal === "1" ? "0" : "1";
+        setSwitch("lowBattSwitch", next === "1");
+        state.status.CFG_LOW_BATT_HOLD_ENABLE = next;
+        await applyConfPairs(["LOW_BATT_HOLD_ENABLE=" + next], {
+          quiet: true,
+          revertOnFail: true,
+          keepDirty: true,
+          onRollback: function () {
+            if (state.status) state.status.CFG_LOW_BATT_HOLD_ENABLE = prevVal;
+            setSwitch("lowBattSwitch", prevVal === "1");
+          }
+        });
+        toast(next === "1" ? "已开启 2% 防省电，守护将自动接管" : "已关闭，已恢复真实电量显示");
       });
     });
 
@@ -3338,6 +3698,12 @@
       if (e.target.hasAttribute("data-close")) closeCsvSheet();
     });
 
+    // 电池全部数据弹层
+    onEl("healthMoreBtn", "click", openHealthSheet);
+    onEl("healthSheet", "click", function (e) {
+      if (e.target.hasAttribute("data-close")) closeHealthSheet();
+    });
+
     onEl("csvChartTrigger", "click", openCsvModal);
     onEl("csvChartTrigger", "keydown", function (e) {
       if (e.key === "Enter" || e.key === " ") {
@@ -3410,8 +3776,9 @@
 
     document.addEventListener("keydown", function (e) {
       if (e.key === "Escape") {
-        // 按 z-index 从顶到底依次关闭：确认弹窗 -> 会话选择器 -> CSV 详情弹窗
+        // 按 z-index 从顶到底依次关闭：确认弹窗 -> 电池详情 -> 会话选择器 -> CSV 详情弹窗
         if (!$("modalBackdrop").hidden) { closeModal(); return; }
+        if ($("healthSheet") && !$("healthSheet").hidden) { closeHealthSheet(); return; }
         if ($("csvSheet") && !$("csvSheet").hidden) { closeCsvSheet(); return; }
         if (!$("csvModalBackdrop").hidden) closeCsvModal();
       }
@@ -3483,6 +3850,8 @@
   initAccent();
   bindEvents();
   bindSwipe();
+  bindBackTop();
+  bindAboutLinks();
   loadStatus(true).catch(function () {});
   setInterval(function () {
     if (!document.hidden) loadStatus(false);

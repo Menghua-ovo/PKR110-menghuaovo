@@ -74,6 +74,20 @@ un_media_volume_restore() {
     return 0
 }
 
+# 卸载时停止 2% 伪装守护并恢复真实电量，避免残留 dumpsys 伪装
+un_low_batt_restore() {
+    local pidfile="$MODDIR/logs/.low_batt.pid" opid=""
+    [ -r "$pidfile" ] && read -r opid < "$pidfile" 2>/dev/null
+    if [ -n "$opid" ] && [ "$opid" -gt 1 ] 2>/dev/null; then
+        kill "$opid" 2>/dev/null
+        sleep 1
+        kill -9 "$opid" 2>/dev/null
+    fi
+    rm -f "$pidfile" 2>/dev/null
+    dumpsys battery reset >/dev/null 2>&1 || true
+    return 0
+}
+
 if [ -f "$MODDIR/lib/menghua_ace5pro_common.sh" ]; then
     . "$MODDIR/lib/menghua_ace5pro_common.sh"
     kill_module_procs all "$MODDIR"
@@ -86,6 +100,7 @@ if [ -f "$MODDIR/lib/menghua_ace5pro_common.sh" ]; then
     ht_hold_clear
     un_zram_restore
     un_media_volume_restore
+un_low_batt_restore
 else
     pids=$( { ps -A -o pid,cmdline 2>/dev/null || ps -A -o pid,args 2>/dev/null; } | awk -v md="$MODDIR" '
         index($0, md "/service.sh") ||
@@ -120,6 +135,7 @@ else
     rm -f "$HT_HOLD_FILE" "$MODDIR/logs/.ht_hold" 2>/dev/null
     un_zram_restore
     un_media_volume_restore
+    un_low_batt_restore
 fi
 
 rm -rf "$MODDIR/logs/.menghua_ace5pro.lock" \

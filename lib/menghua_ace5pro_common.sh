@@ -23,6 +23,18 @@ _plc_status=""
 : "${STOCK_HANDOVER_NODES:=VOOC_CURR WIRED_FCC WIRED_ICL}"
 : "${HT_HOLD_FILE:=$MODDIR/logs/.ht_hold}"
 : "${DRY_RUN:=0}"
+# 电池健康数据源（只读）
+: "${HEALTH_CC:=/sys/class/oplus_chg/battery/battery_cc}"
+: "${HEALTH_SOH:=/sys/class/oplus_chg/battery/battery_soh}"
+: "${HEALTH_RM:=/sys/class/oplus_chg/battery/battery_rm}"
+: "${HEALTH_FCC:=/sys/class/oplus_chg/battery/battery_fcc}"
+: "${HEALTH_BCC:=/sys/class/oplus_chg/battery/bcc_parms}"
+: "${HEALTH_MANU:=/sys/class/oplus_chg/battery/battery_manu_date}"
+: "${HEALTH_NOTIFY:=/sys/class/oplus_chg/battery/battery_notify_code}"
+: "${HEALTH_TTF:=/sys/class/power_supply/battery/time_to_full_avg}"
+# 2% 防超级省电：电量节点与无线充电状态节点
+: "${LOW_BATT_SOC_NODE:=/sys/class/power_supply/battery/capacity}"
+: "${LOW_BATT_WLS_NODE:=/sys/class/oplus_chg/wireless/wireless_mode}"
 
 log_ts() {
     date '+%F %T'
@@ -134,6 +146,55 @@ read_val() {
 read_num_val() {
     read_val "$1"
     is_num "$_rv" || _rv=0
+}
+
+# 电池健康数据采集（纯读取，零写入）。
+#
+# 数据源与语义（参照解容辅助 DTBO v6.1 的电池监控实现，已在本机 PKR110 核对）：
+#   /sys/class/oplus_chg/battery/battery_cc    循环次数（cc = cycle count）
+#   /sys/class/oplus_chg/battery/battery_soh   健康度 / 电池寿命 %
+#   /sys/class/oplus_chg/battery/battery_rm    剩余容量 mAh
+#   /sys/class/oplus_chg/battery/battery_fcc   满充容量 mAh
+#   bcc_parms[3]/[4]                           双电芯电压 mV -> 压差
+#
+# 结果写入全局：_h_cycle/_h_soh/_h_rm/_h_fcc/_h_vdiff
+# 任一节点不可读时对应变量留空，由调用方展示为 “—”，不影响其余状态输出。
+health_read_bcc() {
+    local raw="" f3="" f4=""
+    _h_cycle=""; _h_soh=""; _h_rm=""; _h_fcc=""; _h_vdiff=""
+
+    read_val "$HEALTH_CC";   is_num "$_rv" && [ "$_rv" -gt 0 ] && _h_cycle=$_rv
+    read_val "$HEALTH_SOH";  is_num "$_rv" && [ "$_rv" -gt 0 ] && _h_soh=$_rv
+    read_val "$HEALTH_RM";   is_num "$_rv" && [ "$_rv" -gt 0 ] && _h_rm=$_rv
+    read_val "$HEALTH_FCC";  is_num "$_rv" && [ "$_rv" -gt 0 ] && _h_fcc=$_rv
+
+    # 压差取 bcc_parms 的前两段双电芯电压
+    [ -r "$HEALTH_BCC" ] || return 0
+    read -r raw 2>/dev/null < "$HEALTH_BCC" || true
+    trim_str "$raw"; raw=$_ts
+    [ -n "$raw" ] || return 0
+
+    local _i=0 _rest="$raw" _cur=""
+    while [ -n "$_rest" ]; do
+        _cur=${_rest%%,*}
+        case "$_rest" in
+            *,*) _rest=${_rest#*,} ;;
+            *) _rest="" ;;
+        esac
+        case "$_i" in
+            3) f3=$_cur ;;
+            4) f4=$_cur ;;
+        esac
+        _i=$((_i + 1))
+        [ "$_i" -gt 5 ] && break
+    done
+
+    if is_num "$f3" && is_num "$f4"; then
+        local _d=$((f3 - f4))
+        [ "$_d" -lt 0 ] && _d=$((-_d))
+        _h_vdiff=$_d
+    fi
+    return 0
 }
 
 # Zero-fork read of ColorOS bypass charging (PLC) sysfs node ("status=<N>") into global $_plc_status.
@@ -763,7 +824,7 @@ conf_set_var() {
     _conf_err_code=""
     _conf_err_detail=""
     case "$k" in
-        UFCS_ENABLE|VOOC_ENABLE|PPS_ENABLE|PPS_55W_ENABLE|FULL_HOOK_ENABLE|LADDER_HOOK_ENABLE|SHUTDOWN_ENABLE|TOUCH_ENABLE|ZRAM_ENABLE)
+        UFCS_ENABLE|VOOC_ENABLE|PPS_ENABLE|PPS_55W_ENABLE|FULL_HOOK_ENABLE|LADDER_HOOK_ENABLE|SHUTDOWN_ENABLE|TOUCH_ENABLE|ZRAM_ENABLE|LOW_BATT_HOLD_ENABLE)
             case "$v" in
                 0) eval "$k=0"; return 0 ;;
                 1) eval "$k=1"; return 0 ;;
@@ -1246,6 +1307,12 @@ FV_TARGET=4560
 # WebUI 开关关闭、停服或卸载时会清 force_active，恢复原厂 3.1V。
 SHUTDOWN_ENABLE=1
 SHUTDOWN_VOLTAGE=2800
+
+# ---- 2% 防超级省电 ----
+# 1 = 电量 ≤2% 时用 dumpsys battery set level 2 伪装显示，避免系统强制进入超级省电；
+# 0 = 不干预（默认）。伪装期间所有读电量的应用都会看到 2%。
+# 由 service.sh 的分档轮询执行，充电或回血到 >2% 自动 dumpsys battery reset。
+LOW_BATT_HOLD_ENABLE=0
 
 # ---- 触控优化 ----
 # 1 = 启用触控采样率写入与游戏增强位；0 = 恢复原厂 120Hz 并关闭增强位。
