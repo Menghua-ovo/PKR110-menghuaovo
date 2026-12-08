@@ -8,7 +8,7 @@
  * 只替换目标属性值，保持 FDT 结构、条目顺序和容器大小不变。补丁完成后必须用
  * 设备端 obk 以自定义 AVB key 重签，并校验嵌入 vbmeta 的 DTBO hash 后再刷入。
  *
- * 作者：酷安@使一颗心免于哀伤_
+ * 作者：酷安@使一颗心免于哀伤_ / GitHub@Menghua-ovo
  * 源码来源：https://github.com/aapplle/op13-cvchg（原作者 aapplle）
  */
 import { readFileSync, writeFileSync } from "node:fs";

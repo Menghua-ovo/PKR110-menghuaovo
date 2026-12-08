@@ -1,4 +1,4 @@
-﻿# 梦华 Ace 5 Pro 工具箱 V2.0.0
+# 梦华 Ace 5 Pro 工具箱 V2.0.0
 
 ## 本次更新重点
 
@@ -74,11 +74,11 @@
 ### 校验
 
 ```
-SHA256 (ace5pro-menghua-tool-V2.0.0.zip) = 4bc39e2047ba610aa150c4cb099428bcf25a8d755c1b6e8f91f855ef5442962e
+SHA256 (ace5pro-menghua-tool-V2.0.0.zip) = 89996dba779e3f097462ceffd9ad6acfabf67b7800a8d5401c1b27407ae2333b
 ```
 
 ---
 
-**作者**：酷安@使一颗心免于哀伤_
+**作者**：酷安@使一颗心免于哀伤_ / GitHub@Menghua-ovo
 
 **开源协议**：GPL-2.0（基于 [aapplle/op13-cvchg](https://github.com/aapplle/op13-cvchg) 适配）
