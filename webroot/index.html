@@ -27,8 +27,8 @@
     })();
   </script>
   <link rel="stylesheet" href="https://mui.kernelsu.org/internal/insets.css">
-  <link rel="stylesheet" href="style.css?v=1796828980">
-  <link rel="stylesheet" href="material.css?v=1796828980">
+  <link rel="stylesheet" href="style.css?v=1796829019">
+  <link rel="stylesheet" href="material.css?v=1796829019">
 </head>
 <body>
   <div class="busybar" id="busyBar" hidden><span></span></div>
@@ -254,7 +254,7 @@
         <div class="card-head">
           <div>
             <h2>协议与 5A PPS</h2>
-            <p>power_policy · 协议开关变更需重新拔插生效；PPS 5A 与公版 UFCS 7A 均需先刷入修改版 dtbo</p>
+            <p>power_policy · 协议开关变更需重新拔插生效；PPS 5A 需先刷入修改版 dtbo</p>
           </div>
         </div>
 
@@ -264,7 +264,7 @@
               <b>UFCS 协议 (UFCS_ENABLE)</b>
               <small class="node-pill" id="ufcsNodePill">—</small>
             </div>
-            <span id="ufcsHint">开启：允许协商 UFCS（由本模块控流）。公版 UFCS 原机限 5A（约 55W），刷入修改版 dtbo 后可到 7A；官方原装 100W 头走私有 UFCS（约 11V/9.1A）不受此限。关闭：禁止协商 UFCS，多协议头将按优先级尝试 SVOOC 或 PPS</span>
+            <span id="ufcsHint">开启：允许协商 UFCS（由本模块控流，不做主动封顶）。官方原装 100W 头走私有 UFCS（约 11V/9.1A），模块照常接管；公版 UFCS 受原厂 DT 限制，按原机水平运行（修改版 dtbo 目前只放开 PPS）。关闭：禁止协商 UFCS，多协议头将按优先级尝试 SVOOC 或 PPS</span>
           </div>
           <button class="miuix-switch" id="ufcsSwitch" type="button" role="switch" aria-checked="true"><span></span></button>
         </div>
@@ -623,7 +623,7 @@
         <div class="card-head">
           <div>
             <h2>电流封顶、CV_ONLY 与重接管</h2>
-            <p>CAP_MAX 范围 500–13700 mA，按充电器实际协商功率自适应；PPS 实际请求由 PPS_CAP_MAX 与 5A 开关共同决定（5A 开启时最高 5000mA，关闭时封顶 3000mA），并叠加原厂温度档。PPS 5A 与公版 UFCS 7A 均需先刷入修改版 dtbo。</p>
+            <p>CAP_MAX 范围 500–13700 mA，按充电器实际协商功率自适应；PPS 实际请求由 PPS_CAP_MAX 与 5A 开关共同决定（5A 开启时最高 5000mA，关闭时封顶 3000mA），并叠加原厂温度档。PPS 5A 需先刷入修改版 dtbo。</p>
           </div>
         </div>
         <div class="form-grid">
@@ -994,7 +994,7 @@
             <span>酷安主页</span>
           </button>
         </div>
-        <p class="about-note">PPS 5A（原机 3A）与公版 UFCS 7A（原机 5A）的硬前提都是刷入修改版 dtbo；ZRAM 与音量档位修改后请按提示重启或等待开机应用。本工具不修改系统分区，卸载模块即可恢复原厂行为。</p>
+        <p class="about-note">PPS 5A（原机 3A）的硬前提是刷入修改版 dtbo（该 dtbo 只放开 PPS 侧）；ZRAM 与音量档位修改后请按提示重启或等待开机应用。本工具不修改系统分区，卸载模块即可恢复原厂行为。</p>
       </section>
     </main>
     </div>
@@ -1199,6 +1199,6 @@
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="app.js?v=1796828980"></script>
+  <script src="app.js?v=1796829019"></script>
 </body>
 </html>
