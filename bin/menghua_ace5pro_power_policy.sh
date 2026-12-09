@@ -359,6 +359,123 @@ check_nodes() {
     done
     return $miss
 }
+# ---------------------------------------------------------------- 屏幕状态
+# 亮屏充电策略用。不依赖 dumpsys（每拍 fork 太贵），优先读 sysfs。
+# 三条路径任一可用即返回；都读不到时返回 1（调用方按"未知"处理，不降流）。
+# 屏幕状态判据（实测 PKR110 / ColorOS 17）：
+#
+#   debug.tracing.screen_state  getprop，取值对应 Android Display.STATE_*
+#       1 = OFF   2 = ON   3 = DOZE   4 = DOZE_SUSPEND   5 = VR   6 = ON_SUSPEND
+#     这是最可靠的一路：由 PowerManagerService 维护，无 fork、无 sysfs 权限问题。
+#
+#   /sys/class/backlight/panel0-backlight/brightness   亮屏 973，但息屏时不会归零
+#     （实测充电期间开了保持唤醒，或节点反映的是目标亮度），不能单独作为判据。
+#   /sys/class/backlight/panel0-backlight/actual_brightness 亮屏时也读到 0，无用。
+#
+# 所以主判据用 screen_state，取不到时退回 dumpsys（每拍 fork 一次，仅作兜底）。
+screen_is_on() {
+    local st v
+    st=$(getprop debug.tracing.screen_state 2>/dev/null)
+    case "$st" in
+        2) return 0 ;;                  # STATE_ON
+        1|3|4|5|6) return 1 ;;          # OFF / DOZE / DOZE_SUSPEND / VR / ON_SUSPEND
+    esac
+    # 兜底 1：背光亮度（部分机型息屏会归零）
+    if [ -r /sys/class/backlight/panel0-backlight/brightness ]; then
+        read_val /sys/class/backlight/panel0-backlight/brightness; v=$_rv
+        case "$v" in
+            0) return 1 ;;
+            ''|*[!0-9]*) : ;;
+            *) return 0 ;;
+        esac
+    fi
+    # 兜底 2：dumpsys
+    if command -v dumpsys >/dev/null 2>&1; then
+        v=$(dumpsys power 2>/dev/null | grep -m1 'mWakefulness=')
+        case "$v" in
+            *Awake*) return 0 ;;
+            *Asleep*|*Dozing*) return 1 ;;
+        esac
+    fi
+    return 0   # 都没取到：按亮屏处理，宁可接管也不误清
+}
+
+# ---------------------------------------------------------------- 亮屏 FCC 接管
+#
+# 原厂在一加/OPPO 充电驱动的 fb_notifier 里对屏幕事件做硬限流：
+#     case FB_BLANK_UNBLANK:
+#         chip->screen_on = 1;
+#         reset_max_fcc_ma(chip, SCREEN_ON_MAX_FCC_MA, true);
+# SCREEN_ON_MAX_FCC_MA 常见 1500~2000mA，按 8V 算约 12~16W 输入、7~9W 进电池。
+# 发生在驱动层，与温控/cool_down 无关，调温度墙压不住。
+#
+# 本机没有 /sys/class/oplus_chg/battery/ignore_screen_state（内核参数方案不可用），
+# 只能直接写 WIRED_FCC 覆盖 SPEC_VOTER。实测要点：
+#   1. 只写 force_val 不生效，必须同时把 force_active 置 1；
+#      force_active=0 时 effective 仍是 SPEC_VOTER，=1 时变成 DEBUG_FORCE_CLIENT。
+#   2. force_active 被内核在写入后重新收紧为 0444，每次写前都要 chmod 0644。
+#   3. 不能用 vset()——它会把节点 chmod 0444，原厂驱动之后就写不了了。
+#
+# 为什么写在 FCC 而不是协议票（PPS_CURR / UFCS_CURR）：
+#   - FCC 是电池侧总闸，内核取「协议票」与「FCC」的最小值，FCC 压着时协议票写多高都没用；
+#   - write_current() 只处理 PPS(8)/UFCS(15)，SVOOC(14) 完全交还原厂；
+#   - 只有 FCC 层对所有协议统一生效：PPS 5A / UFCS 9.1A（100W 原装 11V）都受这里约束。
+#
+# 目标值 >= 13700 视为「不限制」，清 force 交还原厂按充电头协商跑。
+FCC_NODE="$VOT/WIRED_FCC"
+
+bright_fcc_write() {
+    local v=$1
+    [ "$DRY_RUN" = "1" ] && return 0
+    [ -e "$FCC_NODE/force_val" ] || return 1
+    chmod 0644 "$FCC_NODE/force_val" 2>/dev/null
+    printf '%s\n' "$v" > "$FCC_NODE/force_val" 2>/dev/null || return 1
+    chmod 0644 "$FCC_NODE/force_active" 2>/dev/null
+    if [ "$v" -gt 0 ]; then
+        printf '1\n' > "$FCC_NODE/force_active" 2>/dev/null
+    else
+        printf '0\n' > "$FCC_NODE/force_active" 2>/dev/null
+    fi
+    return 0
+}
+
+apply_bright_fcc() {
+    local target
+    if [ "$BRIGHT_SCREEN_CAP_ENABLE" != "1" ]; then
+        if [ "${bsf_state:-0}" != "0" ]; then
+            bright_fcc_write 0 && log "BRIGHT_FCC disable: force cleared"
+            bsf_state=0
+        fi
+        return 0
+    fi
+
+    if screen_is_on; then
+        target=$BRIGHT_SCREEN_CAP_MAX
+        bsf_screen=on
+    else
+        target=${SCREEN_OFF_CAP_MAX:-13700}
+        bsf_screen=off
+    fi
+
+    if [ "$target" -ge 13700 ]; then
+        if [ "${bsf_state:-0}" != "0" ]; then
+            bright_fcc_write 0 && log "BRIGHT_FCC screen=$bsf_screen target>=13700 -> force cleared (交还原厂)"
+            bsf_state=0
+        fi
+        return 0
+    fi
+
+    if [ "${bsf_state:-0}" != "$target" ]; then
+        if bright_fcc_write "$target"; then
+            bsf_state=$target
+            log "BRIGHT_FCC screen=$bsf_screen force=${target}mA"
+        else
+            log "BRIGHT_FCC write failed target=$target"
+        fi
+    fi
+    return 0
+}
+
 update_cap() {
     local pps_base=$PPS_CAP_MAX
     # 55W 开关关闭时，模块把 PPS 请求硬封顶在 3000mA（DTBO 能力不改变）
@@ -670,7 +787,7 @@ update_gauge_freshness() {
 apply_protocol_switches() {
     sync_protocol_disables "$UFCS_ENABLE" "$VOOC_ENABLE" "$PPS_ENABLE"
     sync_plc_force_buck "$BYPASS_FORCE_BUCK" || true
-    sync_shutdown_voltage "$SHUTDOWN_ENABLE" "$SHUTDOWN_VOLTAGE" || true
+    sync_shutdown_voltage "$SHUTDOWN_ENABLE" "${GAUGE_SHUTDOWN_VOLTAGE:-2800}" "${GAUGE_TERM_VOLTAGE:-2800}" || true
 }
 restore_vooc_temp_disable() {
     if [ "$vooc_temp_disabled" = "1" ]; then
@@ -1366,7 +1483,8 @@ ufcs_last=$UFCS_ENABLE
 vooc_last=$VOOC_ENABLE
 pps_last=$PPS_ENABLE
 shutdown_en_last=$SHUTDOWN_ENABLE
-shutdown_v_last=$SHUTDOWN_VOLTAGE
+shutdown_v_last=${GAUGE_SHUTDOWN_VOLTAGE:-2800}
+shutdown_t_last=${GAUGE_TERM_VOLTAGE:-2800}
 pps55w_last=$PPS_55W_ENABLE
 fv_last=$FV_TARGET
 gauge_last=$GAUGE_RATE
@@ -1449,11 +1567,12 @@ while true; do
         pps_cap_logged=0
         log "PPS_55W_ENABLE=$PPS_55W_ENABLE hot-applied (runtime PPS cap $([ "$PPS_55W_ENABLE" = "1" ] && echo 5000 || echo 3000)mA, stock temp tiers still enforced)"
     fi
-    if [ "$SHUTDOWN_ENABLE" != "$shutdown_en_last" ] || [ "$SHUTDOWN_VOLTAGE" != "$shutdown_v_last" ]; then
+    if [ "$SHUTDOWN_ENABLE" != "$shutdown_en_last" ] || [ "${GAUGE_SHUTDOWN_VOLTAGE:-2800}" != "$shutdown_v_last" ] || [ "${GAUGE_TERM_VOLTAGE:-2800}" != "$shutdown_t_last" ]; then
         shutdown_en_last=$SHUTDOWN_ENABLE
-        shutdown_v_last=$SHUTDOWN_VOLTAGE
-        sync_shutdown_voltage "$SHUTDOWN_ENABLE" "$SHUTDOWN_VOLTAGE" || true
-        log "SHUTDOWN_VOLTAGE en=$SHUTDOWN_ENABLE val=$SHUTDOWN_VOLTAGE hot-applied"
+        shutdown_v_last=${GAUGE_SHUTDOWN_VOLTAGE:-2800}
+        shutdown_t_last=${GAUGE_TERM_VOLTAGE:-2800}
+        sync_shutdown_voltage "$SHUTDOWN_ENABLE" "$shutdown_v_last" "$shutdown_t_last" || true
+        log "SHUTDOWN en=$SHUTDOWN_ENABLE shutdown=${shutdown_v_last}mV term=${shutdown_t_last}mV hot-applied"
     fi
     if [ "$FV_TARGET" != "$fv_last" ]; then
         fv_last=$FV_TARGET
@@ -1492,6 +1611,7 @@ while true; do
     fi
     fetch_fail=0
     [ "$_tlog" = "1" ] && log "TICK $_tick phase=fetched type=${g_chgtype:-?} temp=${g_temp:-?} soc=${g_soc:-?} ibat=${g_ibat_ma:-?} vbat=${g_vbat_mv:-?}"
+    apply_bright_fcc
     update_cap
     compute_eff_thresholds
     [ "$_tlog" = "1" ] && log "TICK $_tick phase=computed target=${target_current:-?} ceiling=${ceiling:-?} engaged=${engaged:-0}"

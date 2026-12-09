@@ -27,8 +27,8 @@
     })();
   </script>
   <link rel="stylesheet" href="https://mui.kernelsu.org/internal/insets.css">
-  <link rel="stylesheet" href="style.css?v=75">
-  <link rel="stylesheet" href="material.css?v=75">
+  <link rel="stylesheet" href="style.css?v=1796828395">
+  <link rel="stylesheet" href="material.css?v=1796828395">
 </head>
 <body>
   <div class="busybar" id="busyBar" hidden><span></span></div>
@@ -179,7 +179,7 @@
             <b class="tele-val"><span id="healthCap">—</span> <small>mAh</small></b>
           </div>
           <div class="tele-item">
-            <span title="关机截止电压；模块可将其从原厂 3.1V 覆盖为 2.8V">截止电压</span>
+            <span title="左侧为软件关机电压，右侧为电量计截止电压（解容）；原厂均为 3100mV">电压 截止/关机</span>
             <b class="tele-val"><span id="healthCutoff">—</span> <small>mV</small></b>
           </div>
         </div>
@@ -210,6 +210,10 @@
           <div class="tele-item">
             <span title="温控环当前允许的电流上限，随温度动态调整">温控上限</span>
             <b class="tele-val"><span id="thermalCeil">—</span> <small>mA</small></b>
+          </div>
+          <div class="tele-item tele-wide" id="brightFccItem">
+            <span title="原厂驱动把亮屏充电压到 1500~2000mA（约 7~9W）；开启后接管 WIRED_FCC 突破该限制">亮屏上限（FCC）</span>
+            <b class="tele-val"><span id="brightFccVal">—</span> <small id="brightFccUnit"></small></b>
           </div>
         </div>
       </section>
@@ -336,6 +340,67 @@
           </div>
           <p class="touch-tip" id="touchTip">120/240/360Hz 可直接切换；自定义范围 60–1000Hz，实际可用档位由触控固件决定。</p>
         </div>
+
+        <details class="touch-auto-fold" id="touchAutoFold">
+          <summary class="touch-auto-sum">
+            <div class="touch-auto-sum-text">
+              <b>按应用切换采样率</b>
+              <small>不同应用用不同刷新率——打游戏自动拉高，日常自动回落到省电档</small>
+            </div>
+            <span class="touch-auto-state" id="touchAutoState">关闭</span>
+            <span class="accordion-chev" aria-hidden="true">▾</span>
+          </summary>
+          <div class="touch-auto-body">
+
+            <div class="miuix-row">
+              <div class="row-text">
+                <div class="row-title-line">
+                  <b>启用按应用切换 (TOUCH_AUTO_SWITCH)</b>
+                </div>
+                <span>开启后按前台应用匹配下方规则；未命中或回到桌面时用全局档。息屏时回全局档并暂停查询。</span>
+              </div>
+              <button class="miuix-switch" id="touchAutoSwitch" type="button" role="switch" aria-checked="false"><span></span></button>
+            </div>
+
+            <div class="touch-rate-block">
+              <div class="touch-rate-label">
+                <span>全局档位 (TOUCH_RATE_GLOBAL)</span>
+                <small id="touchGlobalCurrent">—</small>
+              </div>
+              <div class="touch-rate-group" id="touchGlobalGroup" role="group" aria-label="全局档位">
+                <button type="button" class="chip-btn" data-touch-global="120">120Hz</button>
+                <button type="button" class="chip-btn" data-touch-global="240">240Hz</button>
+                <button type="button" class="chip-btn" data-touch-global="360">360Hz</button>
+              </div>
+              <p class="touch-tip">未命中规则的应用（桌面、聊天、视频等）使用这个档位。建议设为 120 省电，游戏单独加规则。</p>
+            </div>
+
+            <div class="touch-rules-block" id="touchRulesBlock">
+              <div class="touch-rate-label">
+                <span>触控规则</span>
+                <small id="touchRulesCount">—</small>
+              </div>
+              <div class="touch-rules-list" id="touchRulesList">
+                <p class="touch-tip">暂无规则。点下方按钮把当前前台应用加进来。</p>
+              </div>
+              <div class="touch-rules-add">
+                <input id="inTouchRulePkg" type="text" placeholder="包名，如 com.tencent.tmgp.sgame">
+                <div class="touch-rate-group" id="touchRuleRateGroup" role="group" aria-label="规则档位">
+                  <button type="button" class="chip-btn" data-rule-rate="120">120</button>
+                  <button type="button" class="chip-btn" data-rule-rate="240">240</button>
+                  <button type="button" class="chip-btn" data-rule-rate="360">360</button>
+                </div>
+                <div class="touch-rules-btns">
+                  <button class="miuix-btn small" id="touchRuleFgBtn" type="button">选择应用</button>
+                  <button class="miuix-btn primary small" id="touchRuleAddBtn" type="button">添加规则</button>
+                  <button class="miuix-btn small" id="touchRuleClearBtn" type="button">清空</button>
+                </div>
+              </div>
+              <p class="touch-tip">规则按包名精确匹配。切换生效率取决于轮询周期（约 2 秒），无需重启。</p>
+            </div>
+
+          </div>
+        </details>
       </section>
 
       <section class="miuix-card list-card" id="volumeCard">
@@ -417,32 +482,45 @@
       <section class="miuix-card">
         <div class="card-head">
           <div>
-            <h2>2.8V 关机 / 终止电压</h2>
-            <p>开启后把原厂 3100mV 关机门限覆盖为 2800mV（单芯）；关闭即恢复原厂 3.1V。service 与 menghua_ace5pro_power_policy.sh 会在插电/热重载/重启后自动维持，卸载时自动清理 force。</p>
+            <h2>解容</h2>
+            <p>把原厂 3100mV 的关机/截止门限压低，榨干电池最后一点容量。通过 4 个 votable 节点 force 生效，关闭或卸载时自动恢复原厂投票。</p>
           </div>
         </div>
         <div class="miuix-row compact">
           <div class="row-text">
             <div class="row-title-line">
-              <b>启用 2.8V 关机 (SHUTDOWN_ENABLE)</b>
+              <b>启用解容 (SHUTDOWN_ENABLE)</b>
               <small class="node-pill" id="shutdownPill">—</small>
             </div>
-            <span id="shutdownHint">固定 2800mV；通过 GAUGE_SHUTDOWN/TERM 与 TARGET_SHUTDOWN/TERM 四个投票节点 force 生效</span>
+            <span id="shutdownHint">只改关机/截止判定，不参与充电电流控制</span>
           </div>
           <button class="miuix-switch" id="shutdownSwitch" type="button" role="switch" aria-checked="true"><span></span></button>
         </div>
+        <div class="form-grid" id="jierongBlock">
+          <label class="field">
+            <span>软件关机电压 GAUGE_SHUTDOWN_VOLTAGE (mV)</span>
+            <input id="inShutdownVolt" type="number" step="10" min="2500" max="3100">
+          </label>
+          <label class="field">
+            <span>电量计截止电压 GAUGE_TERM_VOLTAGE (mV)</span>
+            <input id="inTermVolt" type="number" step="10" min="2500" max="3100">
+          </label>
+        </div>
+        <p class="touch-tip" id="jierongTip" style="margin-top:10px">
+          <b>两个电压一般相同</b>，可独立设置。关机或进入超级省电<b>可能取决于「电量计截止电压」</b>。
+          原厂 3100mV，压到 2800mV 可多榨出约 2~3% 电量；压得更低有概率在低电量时随机掉电，建议不低于 2600mV。
+        </p>
       </section>
 
       <!-- 2% 防超级省电 -->
-      <details class="miuix-card collapsible">
-        <summary class="card-head accordion-head">
+      <section class="miuix-card">
+        <div class="card-head">
           <div>
             <h2>2% 防超级省电</h2>
             <p>电量跌到 2% 时伪装为 2% 显示，避免系统强制进入超级省电；默认关闭</p>
           </div>
-          <span class="accordion-chev" aria-hidden="true">▾</span>
-        </summary>
-        <div class="accordion-body">
+        </div>
+        <div>
           <div class="miuix-row compact">
             <div class="row-text">
               <div class="row-title-line">
@@ -455,7 +533,7 @@
           </div>
           <p class="touch-tip" id="lowBattTip">默认关闭。开启后需重启或重启控制服务生效；关闭时立即恢复真实电量显示。</p>
         </div>
-      </details>
+      </section>
 
       <section class="miuix-card">
         <div class="card-head">
@@ -570,6 +648,42 @@
             <input id="inMaxReengage" type="number" step="1" min="0" max="10">
           </label>
         </div>
+      </section>
+
+      <section class="miuix-card" id="brightCapCard">
+        <div class="card-head">
+          <div>
+            <h2>亮屏快充</h2>
+            <p>原厂在驱动层把亮屏充电压到 1500~2000mA（约 7~9W），所以息屏能跑 55W/100W、一亮屏就掉到个位数瓦数。开启后接管 <b>WIRED_FCC</b>（电池侧总闸）突破该限制，息屏自动交还原厂。</p>
+          </div>
+        </div>
+
+        <div class="miuix-row">
+          <div class="row-text">
+            <div class="row-title-line">
+              <b>突破亮屏限流 (BRIGHT_SCREEN_CAP_ENABLE)</b>
+            </div>
+            <span>关闭时保持原厂行为：亮屏只有 7~9W。开启后亮屏也能按下面的值快充。</span>
+          </div>
+          <button class="miuix-switch" id="brightCapSwitch" type="button" role="switch" aria-checked="false"><span></span></button>
+        </div>
+
+        <div class="form-grid" id="brightCapBlock">
+          <label class="field">
+            <span>亮屏上限 BRIGHT_SCREEN_CAP_MAX (mA)</span>
+            <input id="inBrightCapMax" type="number" step="100" min="500" max="13700">
+          </label>
+          <label class="field">
+            <span>息屏上限 SCREEN_OFF_CAP_MAX (mA)</span>
+            <input id="inScreenOffCap" type="number" step="100" min="500" max="13700">
+          </label>
+        </div>
+        <p class="touch-tip" id="brightCapTip" style="margin-top:10px">
+          <b>亮屏默认 8000</b>：PPS 本身封顶 5000（5A，约 55W），8000 对 PPS 等于不限制；
+          只有 UFCS（100W 原装 11V/9.1A）会被压到 8A。
+          <b>息屏默认 13700</b>：等于不限制，清掉接管交还原厂按充电头协商跑。
+          两值都写在 FCC 层（电池侧总闸），PPS / UFCS / SVOOC 统一生效。
+        </p>
       </section>
 
       <details class="miuix-card collapsible">
@@ -941,6 +1055,37 @@
     </button>
   </nav>
 
+  <!-- 选择本机应用 -->
+  <div class="mx-sheet-layer" id="appPickerSheet" hidden>
+    <div class="mx-sheet-dim" data-close></div>
+    <div class="mx-sheet" role="dialog" aria-modal="true" aria-labelledby="appPickerTitle">
+      <h2 class="mx-sheet__title" id="appPickerTitle">选择本机应用</h2>
+      <div class="app-picker-search">
+        <input id="appPickerSearch" type="search" placeholder="搜索应用名或包名" autocomplete="off">
+      </div>
+      <div class="app-picker-list" id="appPickerList">
+        <div class="sess-empty">加载中…</div>
+      </div>
+      <div class="mx-sheet__actions">
+        <button type="button" class="mx-btn" data-close>取消</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 修改规则采样率 -->
+  <div class="mx-sheet-layer" id="ruleEditSheet" hidden>
+    <div class="mx-sheet-dim" data-close></div>
+    <div class="mx-sheet" role="dialog" aria-modal="true" aria-labelledby="ruleEditTitle">
+      <h2 class="mx-sheet__title" id="ruleEditTitle">修改采样率</h2>
+      <p class="sess-soc-line" id="ruleEditPkg"></p>
+      <div class="touch-rate-group" id="ruleEditRates" role="group" aria-label="采样率"></div>
+      <div class="mx-sheet__actions">
+        <button type="button" class="mx-btn" id="ruleEditSave">保存</button>
+        <button type="button" class="mx-btn" data-close>取消</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 电池全部数据底部弹层 -->
   <div class="mx-sheet-layer" id="healthSheet" hidden>
     <div class="mx-sheet-dim" data-close></div>
@@ -962,11 +1107,15 @@
         <div class="health-kv"><span>满充容量 FCC</span><b id="hsFcc">—</b></div>
         <div class="health-kv"><span>最大压差</span><b id="hsVdiff">—</b></div>
 
+        <div class="health-sheet-group">解容</div>
+        <div class="health-kv"><span>软件关机电压 GAUGE_SHUTDOWN</span><b id="hsCutoff">—</b></div>
+        <div class="health-kv"><span>电量计截止电压 GAUGE_TERM</span><b id="hsTerm">—</b></div>
+        <div class="health-kv"><span>解容状态</span><b id="hsJierong">—</b></div>
+
         <div class="health-sheet-group">其他</div>
         <div class="health-kv"><span>生产日期</span><b id="hsManu">—</b></div>
         <div class="health-kv"><span>电池通知码</span><b id="hsNotify">—</b></div>
         <div class="health-kv"><span>预估充满时间</span><b id="hsTtf">—</b></div>
-        <div class="health-kv"><span>关机截止电压</span><b id="hsCutoff">—</b></div>
       </div>
       <div class="mx-sheet__actions">
         <button type="button" class="mx-btn" data-close>关闭</button>
@@ -1050,6 +1199,6 @@
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="app.js?v=75"></script>
+  <script src="app.js?v=1796828395"></script>
 </body>
 </html>

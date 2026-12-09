@@ -931,3 +931,100 @@ html[data-ui-style="material"] .about-link {
   border-radius: 12px;
 }
 
+/* ---- 触控规则（Material 3）---- */
+html[data-ui-style="material"] .touch-rules-block {
+  border-top-color: var(--m3-outline-variant, rgba(0, 0, 0, .08));
+}
+
+html[data-ui-style="material"] .touch-rule-row {
+  border-radius: 12px;
+  background: var(--m3-surface-container-high, rgba(0, 0, 0, .05));
+}
+
+html[data-ui-style="material"] .touch-rule-rate {
+  border-radius: 8px;
+  font-weight: 500;
+}
+
+html[data-ui-style="material"] .touch-rule-del {
+  border-radius: 50%;
+}
+
+html[data-ui-style="material"] .touch-rules-add > input {
+  border-radius: 12px;
+  border-color: var(--m3-outline, rgba(0, 0, 0, .16));
+  background: transparent;
+}
+
+html[data-ui-style="material"] .touch-rules-add > input:focus {
+  border-color: var(--m3-primary, #3482ff);
+  border-width: 2px;
+}
+
+/* ---- 按应用切换折叠（Material 3）---- */
+html[data-ui-style="material"] .touch-auto-fold {
+  border-top-color: var(--m3-outline-variant, rgba(0, 0, 0, .08));
+}
+
+html[data-ui-style="material"] .touch-auto-state.on {
+  border-radius: 8px;
+  font-weight: 500;
+}
+
+html[data-ui-style="material"] .touch-auto-state.off {
+  border-radius: 8px;
+  font-weight: 500;
+}
+
+/* Material 3：分段控件禁止换行（ZRAM 有 6 档，wrap 会把「自定义」挤到第二行） */
+html[data-ui-style="material"] .touch-rate-group {
+  display: flex;
+  flex-wrap: nowrap;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+html[data-ui-style="material"] .touch-rate-group .chip-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-left: 4px;
+  padding-right: 4px;
+  font-size: 12.5px;
+}
+
+/* Material 3：自定义输入行（ZRAM / 音量 / 亮屏等共用）布局校正 */
+html[data-ui-style="material"] .touch-custom-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+html[data-ui-style="material"] .touch-custom-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+  box-sizing: border-box;
+  height: 42px;
+  line-height: 42px;
+  padding: 0 14px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-ui-style="material"] .touch-custom-row .miuix-btn {
+  flex: 0 0 auto;
+  height: 42px;
+  line-height: 1;
+  padding: 0 18px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}

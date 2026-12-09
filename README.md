@@ -1,11 +1,11 @@
 # 梦华 Ace 5 Pro 工具箱（Menghua Tool for Ace 5 Pro / MHT）
 
-- **当前版本**：`V2.0.0`（`versionCode=20000`）
+- **当前版本**：`V2.1.0`（`versionCode=20100`）
 - **适用环境**：一加 Ace 5 Pro（`PKR110` / ColorOS 15–17 / KernelSU & Magisk）
 - **作者**：酷安@使一颗心免于哀伤_ / GitHub@Menghua-ovo
 - **源码与致谢**：本模块恒压充电部分基于 [`aapplle/op13-cvchg`](https://github.com/aapplle/op13-cvchg)（原作者 `aapplle`）适配，遵循 GPL-2.0；一加 Ace 5 Pro 适配、实时功率曲线与充电监控、触控采样率优化、媒体音量总阶数、ZRAM 内存压缩、解容、2% 防超级省电及后续维护由 [酷安@使一颗心免于哀伤_ / GitHub@Menghua-ovo](https://www.coolapk.com/u/2890594) / [GitHub@Menghua-ovo](https://github.com/Menghua-ovo) 完成。
-- **内置组件**：恒压充电与协议控制、充电监控与实时功率曲线、触控采样率优化、媒体音量总阶数、ZRAM 内存压缩、2% 防超级省电、模块管理界面。
-- **本版重点**：全新四页 WebUI（状态 / 配置 / 诊断 / 设置）；双界面风格（MIUIX 默认 / Material 3）各含亮暗双版本，风格与亮暗独立调节；自定义强调色；新增实时功率曲线、电池健康面板、媒体音量总阶数、ZRAM 内存压缩与 2% 防超级省电。
+- **内置组件**：恒压充电与协议控制、亮屏快充限流、充电监控与实时功率曲线、解容（双电压独立可调）、触控采样率优化（支持按应用切换）、媒体音量总阶数、ZRAM 内存压缩、2% 防超级省电、模块管理界面。
+- **本版重点（V2.1.0）**：① 新增**亮屏快充**——接管 `WIRED_FCC` 投票，解除原厂亮屏 7~9W 限流，可分别设定亮屏 / 息屏电流上限；② **解容升级**——软件关机电压与电量计截止电压拆成两个独立可调值（原厂均 3100mV）；③ **触控采样率支持按应用自动切换**，内置常见应用名称映射并可自行增补；④ 诊断页充电会话还原为原版下拉 + 详情曲线；⑤ 资源引用加时间戳版本号，改版后 WebUI 不再吃缓存。
 
 ## 功能一览
 
@@ -14,7 +14,8 @@
 | 分类 | 功能 | 范围 / 说明 |
 |---|---|---|
 | ⚡ **充电** | 闭环恒压充电 | `SETPOINT` 4300–4585 mV，PID 三参各 0–100 |
-| | 55W PPS 快充 | `PPS_CAP_MAX` 500–5000 mA —— **硬前提：需配套刷入本机 DTBO** |
+| | 解锁 55W PPS 快充 | `PPS_CAP_MAX` 500–5000 mA —— **硬前提：需刷入修改版 dtbo** |
+| | 亮屏快充 | `BRIGHT_SCREEN_CAP_MAX` 亮屏上限 / `SCREEN_OFF_CAP_MAX` 息屏上限，接管 `WIRED_FCC` 投票，解除原厂亮屏 7~9W 限流 |
 | | 闭环温控 | `THERMAL_TARGET` 30.0–50.0 ℃；最低电流 300–2000 mA |
 | | 高温交还原厂 | `ENGAGE_MAX_TEMP` 35.0–50.0 ℃，带滞回恢复 |
 | | 协议独立开关 | UFCS / VOOC / PPS 各自可关（三者不可全关） |
@@ -23,9 +24,10 @@
 | | 过压三重保护 | `VOL_MAX` → `HARD_RED` → `FAILSAFE` 锁存 |
 | | 重接管熔断 | `MAX_REENGAGE` 0–10 次（0 = 首次掉线即熔断） |
 | | 槽位保护 | `SOC_CV_ONLY` / `VBAT_CV_ONLY` 双条件 |
-| 🔋 **电源** | 2.8V 关机截止 | 固定 2800 mV（原厂 3.1V），可开关。DTBO 层写死节点同样能实现，本模块选择走 votable 动态下发，可随时回收 |
+| 🔋 **电源** | 解容（关机 / 截止电压） | 软件关机电压 `GAUGE_SHUTDOWN_VOLTAGE` 与电量计截止电压 `GAUGE_TERM_VOLTAGE` 各自可调，默认 `2800`（原厂 3100），可开关。走 votable 动态下发，随时可回收 |
 | | 2% 防超级省电 | 分档轮询 3s / 10s / 120s / 240s，自动恢复 |
 | 👆 **触控** | 采样率 | 120 / 240 / 360 快捷 + 60–1000 Hz 自定义 |
+| | 按应用切换 | 前台应用命中规则时自动切到指定采样率；规则可增删改，应用名可搜索 |
 | | 触控 XML | 4 个文件 bind mount，失败回退 overlayfs |
 | 🔊 **音频** | 媒体音量档数 | 15 / 30 / 50 快捷 + 5–100 自定义（重启生效） |
 | 🧠 **内存** | ZRAM 压缩 | 算法自动检测（lzo / lz4 / zstd…），容量 256–32768 MB |
@@ -38,10 +40,10 @@
 
 **这是最容易踩坑的地方 —— 模块本身不能突破硬件上限。**
 
-| 能力 | 只刷模块 | 模块 + 配套 DTBO |
+| 能力 | 只刷模块 | 模块 + 修改版 dtbo |
 |---|:---:|:---:|
 | 恒压充电 / 闭环温控 / 高温交还 | ✅ | ✅ |
-| 2.8V 关机截止 / 2% 防省电 | ✅ | ✅ |
+| 解容 / 亮屏快充 / 2% 防省电 | ✅ | ✅ |
 | 触控采样率 / 媒体音量 / ZRAM | ✅ | ✅ |
 | 实时功率曲线 / WebUI | ✅ | ✅ |
 | **PPS 跑到 55W** | ❌ **硬封顶 3000 mA（约 33W）** | ✅ **5000 mA（约 55W）** |
@@ -64,15 +66,15 @@
 >
 > 只刷模块时，5A 请求会被原厂 `pps_ibat_over_*`（4400 mA）和 `pps_full_normal_*`（4500 / 4540 mV）提前打断，无法稳定跑满。
 >
-> 配套 DTBO 获取：[**ace5pro-dtbo-tweaker**](https://github.com/Menghua-ovo/ace5pro-dtbo-tweaker)（支持 ColorOS 15 / 16 / 17）
+> 修改版 dtbo 获取：[**ace5pro-dtbo-tweaker**](https://github.com/Menghua-ovo/ace5pro-dtbo-tweaker)（支持 ColorOS 15 / 16 / 17）
 
 ---
 
 > **一加 Ace 5 Pro 适配说明（必读）**
 > - 本包默认按 Ace 5 Pro 性能档配置：UFCS 目标 `4560mV`、PPS 目标 `4550mV`、`FAILSAFE=4575mV`、`PPS_CAP_MAX=5000mA`、温控目标 `50.0°C`。
-> - **55W PPS**：`PPS_55W_ENABLE=1` 时模块允许 PPS 请求 5000mA（约 55W），并按原厂温度档限流：电池 `<41.0°C` 5000mA、`41.0–42.9°C` 3000mA、`>=43.0°C` 2000mA；关闭开关则硬封顶 3000mA（约 33W）。**55W 的硬前提是已刷入配套 DTBO**（`curr_max_ma=5000`、`pps_ibat_over_*=6400`、`pps_full_normal_*_vbat=4560/4580`）。只刷模块时，5A 请求会被原厂 `pps_ibat_over_*`（4400mA）与 `pps_full_normal_*`（4500/4540mV）提前打断，无法稳定 55W。
+> - **解锁 55W PPS**：`PPS_55W_ENABLE=1` 时模块允许 PPS 请求 5000mA（约 55W），并按原厂温度档限流：电池 `<41.0°C` 5000mA、`41.0–42.9°C` 3000mA、`>=43.0°C` 2000mA；关闭开关则硬封顶 3000mA（约 33W）。**解锁 55W 的硬前提是已刷入修改版 dtbo**（`curr_max_ma=5000`、`pps_ibat_over_*=6400`、`pps_full_normal_*_vbat=4560/4580`）。只刷模块时，5A 请求会被原厂 `pps_ibat_over_*`（4400mA）与 `pps_full_normal_*`（4500/4540mV）提前打断，无法稳定 55W。
 > - `bin/menghua_ace5pro_power_policy.ko` 源自一加 13（`PJZ110`）的 `6.6.118-4k` 构建，已在本机 Ace 5 Pro `6.6.118-android15-8-g9bc34d5b0c79-abogki537459655-4k`（`PKR110_17.0.0.101(CN01)`）实测加载成功，`puc_stat` 的 `kprobe_ok=1`、`poisoned=0`，full/ladder/warm/pdo 四类钩子可用。`service.sh` 闸门为 `6.6.118*`，加载后再以 `puc_stat` 判定；其他内核或探针异常会自动降级为纯用户态控充。
-> - **2.8V 关机截止**：通过 `/proc/oplus-votable/{GAUGE_SHUTDOWN_VOLTAGE,GAUGE_TERM_VOLTAGE,TARGET_SHUTDOWN_VOLTAGE,TARGET_TERM_VOLTAGE}` 写入 `force_val=2800` + `force_active=1`，覆盖原厂 3.1V 投票；`SHUTDOWN_ENABLE=0`、停服或卸载时自动清除 force 恢复原厂。
+> - **解容（关机 / 截止电压）**：通过 `/proc/oplus-votable/{GAUGE_SHUTDOWN_VOLTAGE,GAUGE_TERM_VOLTAGE,TARGET_SHUTDOWN_VOLTAGE,TARGET_TERM_VOLTAGE}` 分别写入 `force_val` + `force_active=1`，覆盖原厂 3.1V 投票。`GAUGE_SHUTDOWN_VOLTAGE`（软件关机）与 `GAUGE_TERM_VOLTAGE`（电量计截止）是两个独立可调值，默认均 `2800mV`，下限建议不低于 `2500mV`；`SHUTDOWN_ENABLE=0`、停服或卸载时自动清除 force 恢复原厂。
 > - 无可用 `menghua_ace5pro_power_policy.ko` 时仍保留纯用户态控充：UFCS/PPS 恒压调流、闭环温控、50°C 高温退回、旁路让渡、协议开关、WebUI 与曲线记录；此时自动关闭 55W、把 PPS 压到 `4480mV/3000mA`、UFCS 压到 `<=4500mV`、温控压到 `43.0°C`，不会阻塞充电或写坏原厂节点。
 
 ---
@@ -85,8 +87,8 @@
 | 电池 | 2×3000mAh / 7.64V / 6000mAh 等效 | 2×3050mAh / 7.66V / 6100mAh 等效 |
 | 有线快充 | 100W SUPERVOOC | 100W SUPERVOOC |
 | 三方 UFCS/PPS 原厂策略 | 非认证头最高 44W | 非认证头最高 33W（DT `curr_max_ma=3000`，约 3.6A@9V） |
-| 本模块 PPS 默认 | — | `PPS_CAP_MAX=5000mA` + `PPS_55W_ENABLE=1`；已刷配套 DTBO 时可至约 55W；未刷 DTBO 时 5A 请求会被原厂电池过流保护（4400mA）与满充判据打断，无法稳定 55W |
-| 原厂 PPS 满充参考 | 三方组 4500mV | 原 DT `pps_full_normal_hw_vbat=4540mV`；配套 55W DTBO 已改为 `sw/hw=4560/4580` |
+| 本模块 PPS 默认 | — | `PPS_CAP_MAX=5000mA` + `PPS_55W_ENABLE=1`；已刷修改版 dtbo 时可至约 55W；未刷时 5A 请求会被原厂电池过流保护（4400mA）与满充判据打断，无法稳定 55W |
+| 原厂 PPS 满充参考 | 三方组 4500mV | 原 DT `pps_full_normal_hw_vbat=4540mV`；修改版 dtbo 已改为 `sw/hw=4560/4580` |
 | 旁路供电 | 支持 | 支持 |
 | 内核 | 6.6.118 系列 | 6.6.118 系列（`PKR110_17.0.0.101` 实测通过） |
 
@@ -94,7 +96,7 @@
 
 ### 55W DTBO 前置条件、AVB 与恢复
 
-配套 DTBO 只做**原地属性值替换**，保持 FDT 结构、条目顺序与容器大小不变；修改后用设备端 `obk` 以自定义 AVB key 重签，并校验嵌入 vbmeta 的 DTBO hash。已验证的 A 槽镜像可正常开机，顶层 `vbmeta_a` 不包含 DTBO hash，因此风险主要在 DTBO 本身而非 vbmeta 链。
+修改版 dtbo 只做**原地属性值替换**，保持 FDT 结构、条目顺序与容器大小不变；修改后用设备端 `obk` 以自定义 AVB key 重签，并校验嵌入 vbmeta 的 DTBO hash。已验证的 A 槽镜像可正常开机，顶层 `vbmeta_a` 不包含 DTBO hash，因此风险主要在 DTBO 本身而非 vbmeta 链。
 
 #### 需要禁用 AVB 吗？
 
@@ -137,6 +139,7 @@
 - **触控 XML**：模块内 `touch/odm/firmware/tp/24811/` 放置 4 个 XML（`sys_edge_touch_config.xml`、`sys_touch_algo_feature_config.xml`、`sys_touch_function_feature_config.xml`、`sys_touch_scene_config.xml`），与已实机验证的触控模块 V1.1.1 同源。`post-fs-data.sh` 在开机早期按 `TOUCH_ENABLE` 逐文件 bind mount 到 `/odm/firmware/tp/24811`；单文件 bind 全部失败时回退 overlayfs 整目录挂载，日志写入 `logs/touch-mount.log`。模块不修改系统分区，卸载或关闭后重启即恢复原厂 XML。
 - **采样率写入**：`bin/menghua_ace5pro_touch_policy.sh` 每 2 秒检查配置并写入 `touchHidlTest` 寄存器：`0 24 0`、`0 25 100`、`0 182 <rate>`、`0 183 1`、`0 184 1`；关闭时恢复 `0 182 120`、`0 183 0`、`0 184 0`。脚本按 `/odm/bin`、`/vendor/bin`、`/system/bin` 等顺序探测绝对路径，避免依赖 PATH 导致写入静默失败。
 - **采样率范围**：WebUI 提供 120/240/360Hz 快捷档与 60–1000Hz 自定义输入；实际可用档位由 S3910 触控固件决定，非标准值可能被固件钳位。
+- **按应用自动切换（`TOUCH_AUTO_SWITCH`）**：开启后每 2 秒读取前台包名（`dumpsys activity activities` 的 `ResumedActivity`），命中 `touch_rules.conf` 里的规则就切到该规则的采样率，未命中则回落到 `TOUCH_RATE_GLOBAL`（留空则用 `TOUCH_RATE`）。规则可在 WebUI 增删改，支持按应用名或包名搜索本机应用；应用显示名来自内置映射表（覆盖常见游戏与应用），未收录的显示包名。规则文件与名称映射在升级时保留。
 - **生效时机**：采样率切换后立即写入；触控 XML 的开关变更需重启后生效。关闭 `TOUCH_ENABLE` 会立即恢复 120Hz 并关闭增强位，下次开机跳过 XML 挂载。
 - **与独立触控模块的关系**：安装脚本会读取 `OPlusTouchOptimize_ACE5P/touch.conf` 的 `enabled/rate`，合并到 `TOUCH_ENABLE/TOUCH_RATE`，然后移除独立模块，避免两个服务同时写寄存器。升级自旧 `pkr110_menghuaovo` 时会迁移配置、日志与 CSV。
 
@@ -203,7 +206,7 @@
 1. **协议分工与功率封顶**
    - **UFCS（`charge_type=15`）**：默认目标 `SETPOINT=4560 mV`、`FV_TARGET=4560 mV`；接入高压门限 `6500 mV`（与 `BUS_DROP < 6000 mV` 保持 500 mV 滞回）。电流上限由 `min(adapter_power, cpa_power)`、11V 单调查表、`ADAPTER_IMAX_VOTER` 与 `CAP_MAX`（默认 `13700`）共同收敛：按充电器实际协商功率自适应；Ace 5 Pro 三方 33W 头通常约 `3.6A@9V`，不会因为 `CAP_MAX` 较大而超功率拉取。
    - **PPS（`charge_type=8`）**：默认目标 `PPS_SETPOINT=4550 mV`；`PPS_55W_ENABLE=1` 时上限 `min(CAP_MAX, PPS_CAP_MAX=5000 mA)`（约 55W），并叠加原厂温度档：电池 `<41.0°C` 5000mA、`41.0–42.9°C` 3000mA、`>=43.0°C` 2000mA（40/42°C 滞回恢复）。`PPS_55W_ENABLE=0` 时模块把 PPS 硬封顶在 3000mA（约 33W）。默认 `LADDER_HOOK_ENABLE=1`，把 DT 阶梯末档抬到 `eff_setpoint + LADDER_MV_MARGIN`（`4550+15=4565mV`，钳制 `<=FAILSAFE-5`）。
-   - **55W PPS 的 DTBO 硬前提**：本机配套 DTBO 已将 `oplus,curr_max_ma` 与 `pps_strategy_normal_current` 提至 `5000`、`pps_ibat_over_oplus/third` 提至 `6400`，并把 `pps_full_normal_sw/hw_vbat` 同步到 `4560/4580`（third 同值），否则模块 force 会被原厂满充判据和电池过流保护提前打断。**只刷模块不刷 DTBO 时，55W 开关不会真正生效**；DTBO 刷写与 AVB 风险见下文。模块开关只控制策略与运行期电流上限，不能替代 DTBO。
+   - **55W PPS 的 DTBO 硬前提**：本机修改版 dtbo 已将 `oplus,curr_max_ma` 与 `pps_strategy_normal_current` 提至 `5000`、`pps_ibat_over_oplus/third` 提至 `6400`，并把 `pps_full_normal_sw/hw_vbat` 同步到 `4560/4580`（third 同值），否则模块 force 会被原厂满充判据和电池过流保护提前打断。**只刷模块不刷 DTBO 时，55W 开关不会真正生效**；修改版 dtbo 刷写与 AVB 风险见下文。模块开关只控制策略与运行期电流上限，不能替代 DTBO。
    - **SVOOC（`14`）/ PD（`6`）/ 未知功率**：主控直接旁路交还原厂，不写入 `VOOC_CURR` / `WIRED_FCC` / `WIRED_ICL`。
    - **系统旁路充电（ColorOS PLC）自动让渡**：主控实时监测 `/sys/class/oplus_chg/common/plc`（缺节点时回退检查 `WIRED_CHARGING_DISABLE` 的 `PLC_VOTER`）；一旦检测到系统/游戏助手开启旁路供电（`status=3 enable` 或 `4 wait`），立即释放全部强控 votable（避免 `force_active=1` 覆盖内核 `PLC_VOTER`）、关闭 4 个内核钩子，完整交还原厂；内置 180s Watchdog（`status=5 timeout -> 3`）续期防抖，关闭旁路后连续确证退出即平滑恢复接管。
    - **三协议开关（`UFCS_ENABLE` / `VOOC_ENABLE` / `PPS_ENABLE`）**：对应控制 `{UFCS,VOOC,PPS}_DISABLE` 节点，切换后需**物理重新拔插充电器**生效；三者禁止同时关闭（前后端均拦截，运行期兜底恢复 `PPS_ENABLE=1`）。
@@ -223,16 +226,17 @@
 
 4. **内核辅助 `menghua_ace5pro_power_policy.ko`（Ace 5 Pro 6.6.118 系列实测可用）**
    - **兼容性与加载闸门**：本包 `bin/menghua_ace5pro_power_policy.ko` 源自一加 13（`PJZ110`）的 `6.6.118-4k` 构建，已在一加 Ace 5 Pro `6.6.118-android15-8-g9bc34d5b0c79-abogki537459655-4k`（`PKR110_17.0.0.101(CN01)`）实测加载成功，`puc_stat=[600 0 1 0 1 888 0 0]`、四类钩子可用。`service.sh` 闸门放宽为 `uname -r` 匹配 `6.6.118*`；加载成功后再由 `ko_hooks_usable()` 检查 `puc_stat` 的 `kprobe_ok=1` 且 `poisoned=0`，任一不满足即自动关闭钩子并降级。其他内核（如 `6.6.89*`）或探针异常不会强行加载。
-   - **重编建议（仅在需要改 ko 内部名或新增钩子时）**：使用 OnePlusOSS 对应分支的 `android_kernel_common_oneplus_sm8750` + `android_kernel_oneplus_sm8750` 源码，按 `src/build.sh` 的 `KT/EXTRA_SYMVERS` 方式为目标内核重编，并在实机确认 `cat /sys/module/cvchg/parameters/puc_stat` 首字段 `calls` 会增长、`kprobe_ok=1`、`poisoned=0`。当前 4560mV/55W/2.8V 功能均不需要重编 ko。
+   - **重编建议（仅在需要改 ko 内部名或新增钩子时）**：使用 OnePlusOSS 对应分支的 `android_kernel_common_oneplus_sm8750` + `android_kernel_oneplus_sm8750` 源码，按 `src/build.sh` 的 `KT/EXTRA_SYMVERS` 方式为目标内核重编，并在实机确认 `cat /sys/module/cvchg/parameters/puc_stat` 首字段 `calls` 会增长、`kprobe_ok=1`、`poisoned=0`。当前 4560mV / 55W / 亮屏限流 / 解容功能均不需要重编 ko。
    - **`vote` kprobe（`full_hook`）**：严格按 `votable->name` 白名单过滤，仅拦截 `PPS_DISABLE` / `PPS_NOT_ALLOW` / `UFCS_DISABLE` / `UFCS_NOT_ALLOW` 下的 `CHG_FULL_VOTER`（`en=0`）、`CHG_FULL_COOL_VOTER` 与 `CHG_FULL_WARM_VOTER`（`en=0, val=0`），防止 44.5°C `WARM` 区间 4130 mV 满充锁死 UFCS。
    - **`puc_strategy_get_data` kprobe（`ladder_hook`）**：通过 `puc2_strategy_register` 自动锚点定位函数与结构偏移，先校验整表再改写末档 `target_vbat`，关钩子或卸载时恢复原值；校验或表满 fail-closed 停写（状态见 `puc_stat`）。
    - **WARM 温区改写（`warm_hook`，固定 `44.0 → 50.0°C`）**：跨 C15–C17 自动扫描 `oplus_{ufcs,pps}_monitor_work` 滞回与 `default` 回写指纹（辅以 `gauge_update_work` / `pps_charge_allow_check`），四重连续字段值域校验后将 WARM 门槛抬至 `50.0°C`（保留 `51.0°C+` 原厂过温强杀），消除 `44.5°C` `SWITCH_TEMP_RANGE` 与 `43.0°C` `BATT_TEMP_VOTER` 锁 5V；关闭/高温/拔线/卸载原子恢复 `44.0°C`。
    - **UFCS PDO 就绪位自愈（`pdo_hook`）**：跨 C15–C17 零硬编码扫描 `oplus_chg_adsp_ufcs_pdo_set`，在 UFCS 接管期拦截 `ufcs_power_ready` 超时竞态死锁并自动复位就绪位，同时用户态对 `UFCS_CURR` 实施 50 mA 量化去重，根治温控微步刷写导致 `ibat` 冻结撞高压掉 5V。
    - **统一生命周期**：`full_hook`/`ladder_hook` 仅在 `ENGAGE` 接管期开启，`pdo_hook` 仅在 UFCS 接管期开启，`warm_hook` 在插电在线、`< 50°C`、非 `FAILSAFE`、非满充且非 SVOOC 时开启；待机、拔线、切 SVOOC、高温、停服务、卸载一律清 `0`。
 
-5. **2.8V 关机截止（不改系统分区）**
-   - 原厂 `GAUGE_SHUTDOWN_VOLTAGE` 由 `SPEC_VOTER=3000`、`DEEP_COUNT_VOTER=3100`、`SUPER_ENDURANCE_MODE_VOTER=3100` 投票，实际生效 `3100mV`。模块对 `GAUGE_SHUTDOWN_VOLTAGE`、`GAUGE_TERM_VOLTAGE`、`TARGET_SHUTDOWN_VOLTAGE`、`TARGET_TERM_VOLTAGE` 四个 votable 写入 `force_val=2800` + `force_active=1`，实测 `effective=DEBUG_FORCE_CLIENT type=Max v=2800`，从而把关机/终止门限降到 `2.8V`。
-   - `service.sh` 开机、`menghua_ace5pro_power_policy.sh` 热重载与插电时都会调用 `sync_shutdown_voltage()` 重建 force；`SHUTDOWN_ENABLE=0`、停服、卸载时写 `force_active=0`、`force_val=0`，恢复原厂 3.1V 投票。调低关机电压可减少低电量提前关机，但过度放电会加速电池老化，建议不要低于 `2800mV`。
+5. **解容：关机电压与电量计截止电压（不改系统分区）**
+   - 原厂 `GAUGE_SHUTDOWN_VOLTAGE` 由 `SPEC_VOTER=3000`、`DEEP_COUNT_VOTER=3100`、`SUPER_ENDURANCE_MODE_VOTER=3100` 投票，实际生效 `3100mV`。模块对 `GAUGE_SHUTDOWN_VOLTAGE`、`GAUGE_TERM_VOLTAGE`、`TARGET_SHUTDOWN_VOLTAGE`、`TARGET_TERM_VOLTAGE` 四个 votable 写入 `force_val` + `force_active=1`，实测 `effective=DEBUG_FORCE_CLIENT type=Max`，从而压低关机 / 终止门限。
+   - **两个电压相互独立**：`GAUGE_SHUTDOWN_VOLTAGE` 是系统关机判据（`TARGET_SHUTDOWN_VOLTAGE` 同名跟随），`GAUGE_TERM_VOLTAGE` 是电量计放电截止（`TARGET_TERM_VOLTAGE` 同名跟随）。可以只压低其中一个——例如关机电压保持 `2800` 而截止电压降到 `2750`，以榨干末段电量又不过度加深放电。
+   - `service.sh` 开机、`menghua_ace5pro_power_policy.sh` 热重载与插电时都会调用 `sync_shutdown_voltage()` 重建 force；`SHUTDOWN_ENABLE=0`、停服、卸载时写 `force_active=0`、`force_val=0`，恢复原厂 3.1V 投票。调低会减少低电量提前关机，但过度放电加速电池老化，**不建议低于 `2500mV`**，日常 `2700–2800mV` 已足够。
 
 ---
 
@@ -240,7 +244,7 @@
 
 ```text
 梦华 Ace 5 Pro 工具箱/
-├── module.prop         # 模块元信息（梦华 Ace 5 Pro 工具箱 / V2.0.0 / versionCode=20000 / banner）
+├── module.prop         # 模块元信息（梦华 Ace 5 Pro 工具箱 / V2.1.0 / versionCode=20100 / banner）
 ├── banner_custom.jpg   # SukiSU 管理器横幅图
 ├── customize.sh        # 安装权限设置；覆盖升级保留 menghua_ace5pro.conf 与 logs/；合并移除旧模块（触控/音量/ZRAM/解容辅助 DTBO）；生成 system.prop
 ├── service.sh          # 开机自启守护（进程表+锁双防双开、日志轮转、充电主控与触控循环保活、ZRAM 一次性应用、2% 防省电守护）
@@ -253,8 +257,8 @@
 ├── bin/
 │   ├── menghua_ace5pro_charger_wait    # Netlink uevent 零轮询阻塞监听插电
 │   ├── menghua_ace5pro_power_policy.ko   # 内核辅助模块（内部模块名仍为 cvchg；Ace 5 Pro 6.6.118 系列实测可用）
-│   ├── menghua_ace5pro_power_policy.sh              # 主充电控制器（power_policy：UFCS / PPS / 55W / 2.8V 关机）
-│   ├── menghua_ace5pro_touch_policy.sh              # 触控采样率服务（touch_policy：--loop/--once/--restore）
+│   ├── menghua_ace5pro_power_policy.sh              # 主充电控制器（power_policy：UFCS / PPS / 55W / 亮屏限流 / 解容）
+│   ├── menghua_ace5pro_touch_policy.sh              # 触控采样率服务（touch_policy：--loop/--once/--restore，含按应用切换）
 │   └── menghua_ace5pro_webui.sh        # WebUI 后端 CLI（webui_config）
 ├── touch/odm/firmware/tp/24811/         # 4 个触控 XML（开机 bind mount，失败回退 overlayfs）
 ├── logs/                                # 运行日志、充电 CSV、触控挂载/状态、2% 防省电守护日志
@@ -295,8 +299,16 @@
 | 过压红线 | `FAILSAFE_RECOVER_MV` | `4200` | `3800..<= WARN_ZONE`（mV，低于此值解锁） |
 | CV_ONLY | `SOC_CV_ONLY` | `85` | `0..100`（`%`） |
 | CV_ONLY | `VBAT_CV_ONLY` | `4560` | `4000..4600`（mV） |
-| 关机电压 | `SHUTDOWN_ENABLE` | `1` | `0` / `1`（默认开启 2.8V 关机截止；0=恢复原厂 3.1V） |
-| 关机电压 | `SHUTDOWN_VOLTAGE` | `2800` | 固定 `2800`（mV，单芯；WebUI 不提供数字输入） |
+| 解容 | `SHUTDOWN_ENABLE` | `1` | `0` / `1`（默认开启；`0`=恢复原厂 3100mV） |
+| 解容 | `GAUGE_SHUTDOWN_VOLTAGE` | `2800` | `2500..3100`（mV，软件关机电压；写入 gauge+target 两组节点） |
+| 解容 | `GAUGE_TERM_VOLTAGE` | `2800` | `2500..3100`（mV，电量计截止电压；可与上一项独立设置） |
+| 亮屏快充 | `BRIGHT_SCREEN_CAP_ENABLE` | `0` | `0` / `1`（开启后按亮灭屏切换 `WIRED_FCC` 上限） |
+| 亮屏快充 | `BRIGHT_SCREEN_CAP_MAX` | `8000` | `500..13700`（mA，亮屏时的电流上限） |
+| 亮屏快充 | `SCREEN_OFF_CAP_MAX` | `13700` | `500..13700`（mA，息屏时的电流上限） |
+| 触控 | `TOUCH_ENABLE` | `1` | `0` / `1`（总开关；`0` 恢复 120Hz 且不再挂载 XML） |
+| 触控 | `TOUCH_RATE` | `240` | `60..1000`（Hz，基础采样率） |
+| 触控 | `TOUCH_AUTO_SWITCH` | `0` | `0` / `1`（按应用自动切换采样率） |
+| 触控 | `TOUCH_RATE_GLOBAL` | 空 | `60..1000` 或留空（未命中规则时的回落档，留空用 `TOUCH_RATE`） |
 | 内核钩子 | `FULL_HOOK_ENABLE` | `1` | `0` / `1`（接管期启用满充票拦截；ko 不可用时自动降级） |
 | 内核钩子 | `FULL_HOOK_MAX_TEMP` | `500` | `300..500`（`0.1°C`，钩子温度安全阀） |
 | 内核钩子 | `LADDER_HOOK_ENABLE` | `1` | `0` / `1`（接管期改写阶梯末档电压；ko 不可用时自动降级） |
@@ -313,7 +325,7 @@
 
 ## 安装、日志与 WebUI 操作
 
-1. **安装 / 覆盖升级**：在 KernelSU 或 Magisk 管理器中刷入 `ace5pro-menghua-tool-V2.0.0.zip` 并重启。覆盖升级自动保留已有 `menghua_ace5pro.conf` 与 `logs/`（自动清理旧瞬态锁与状态文件）。**安装脚本会自动迁移旧 `pkr110_menghuaovo` 与更早 `cvchg` 的配置、日志与 CSV，并移除旧模块；若检测到独立触控模块 `OPlusTouchOptimize_ACE5P`，会先合并其 `touch.conf` 采样率设置再移除，避免双服务。** 55W 另需先刷入配套 DTBO。
+1. **安装 / 覆盖升级**：在 KernelSU 或 Magisk 管理器中刷入 `ace5pro-menghua-tool-V2.1.0.zip` 并重启。覆盖升级自动保留已有 `menghua_ace5pro.conf` 与 `logs/`（自动清理旧瞬态锁与状态文件）。**安装脚本会自动迁移旧 `pkr110_menghuaovo` 与更早 `cvchg` 的配置、日志与 CSV，并移除旧模块；若检测到独立触控模块 `OPlusTouchOptimize_ACE5P`，会先合并其 `touch.conf` 采样率设置再移除，避免双服务。** 解锁 55W 快充另需先刷入修改版 dtbo。
 2. **日志与历史记录**：
    - 运行日志：`/data/adb/modules/menghua_ace5pro/logs/menghua_ace5pro.log`（超过 512KB 自动轮转，固定保留 3 份：`menghua_ace5pro.log`、`.1`、`.2`）。
    - 会话记录：`logs/menghua_ace5pro-run-<epoch>.csv`（历史会话自动压缩为 `.csv.gz` 并**永久保留**，不会自动删除；可在 WebUI 总览卡片、会话列表或详情弹窗中手动删除，正在写入的当前会话受保护禁止误删）。
@@ -323,11 +335,11 @@
 4. **刷入后实机验证（Ace 5 Pro 必做）**：
    - `uname -r` 应为 `6.6.118*`；`logs/menghua_ace5pro.log` 应出现 `insmod cvchg rc=0` 与 `KO_HOOKS_OK`，`cat /sys/module/cvchg/parameters/puc_stat` 应为 `calls patched kprobe_ok=1 poisoned=0 ...`。
    - 若内核不是 `6.6.118*` 或 `puc_stat` 异常，日志会出现 `KO_SKIP`/`KO_UNAVAILABLE`/`KO_HOOKS_DEGRADED`，模块自动降级为 `PPS 4480mV / UFCS <=4500mV / 温控 <=43.0°C`，不影响正常充电。
-   - 关机电压：`adb shell "su -c 'cat /proc/oplus-votable/GAUGE_SHUTDOWN_VOLTAGE/effective'"` 应显示 `DEBUG_FORCE_CLIENT ... v=2800`；关闭 `SHUTDOWN_ENABLE` 后应恢复原厂 `3100` 投票。
+   - 解容：`cat /proc/oplus-votable/GAUGE_SHUTDOWN_VOLTAGE/status` 与 `GAUGE_TERM_VOLTAGE/status` 的 `effective` 行都应显示 `DEBUG_FORCE_CLIENT ... v=2800`（或你设定的值）；两者可不同。关闭 `SHUTDOWN_ENABLE` 后应恢复原厂 `3100` 投票。
    - 触控：`cat /data/adb/modules/menghua_ace5pro/logs/.touch_state` 应显示 `available=1 enabled=1 rate=360 applied=1`；`/odm/bin/touchHidlTest -c ro 0 182` 应返回配置采样率（如 `360`）；`grep 24811 /proc/mounts` 应看到 bind mount 或 overlay。关闭 `TOUCH_ENABLE` 后应恢复 `120`，且下次开机不再挂载 XML。
    - PPS 55W：先在 WebUI 开启「55W PPS 策略」，使用支持 5A PPS PDO 的充电器，在电池 `<41°C`、SOC 较低时观察 `PPS_CURR/effective` 与 `LAST_TARGET_MA` 应接近 `5000`，日志出现 `CAP proto=8 ... pps_cap=5000 pps_55w=1`，且 `dmesg` 中 `normal_current=5000`、`pps_ibat_over_oplus/third=6400`、`pps_full_normal_*_vbat=4560/4580`。若未刷 DTBO，5A 请求会被 `PPS_ERR_IBAT_OVER` 或原厂 4500/4540mV 满充判据打断，无法稳定 55W。
    - 55W 关闭时：`PPS_55W_ENABLE=0` 后日志 `CAP ... pps_cap=3000 pps_55w=0`，实际请求上限回落到 3000mA。
-    - WebUI 总览应显示 `梦华 Ace 5 Pro 工具箱`、版本 `V2.0.0`，并正确显示钩子/关机电压/协议/触控状态。
+    - WebUI 总览应显示 `梦华 Ace 5 Pro 工具箱`、版本 `V2.1.0`，并正确显示钩子/解容电压/协议/触控/亮屏限流状态。
     - 媒体音量：改档并重启后 `adb shell getprop ro.config.media_vol_steps` 应等于「总档位 − 1」；设为 `0`（不覆盖）时模块目录下不应存在 `system.prop`。
     - ZRAM：开启后 `cat /sys/block/zram0/disksize` 应等于配置容量（字节），`cat /sys/block/zram0/comp_algorithm` 中 `[]` 括起的应为配置算法，`/proc/swaps` 中 `zram0` 应已挂载。
 
@@ -335,6 +347,7 @@
 
 ## 近期版本演进
 
+- **`V2.1.0`（`versionCode=20100`，亮屏快充与解容增强版）**：① 新增**亮屏快充**——接管 `WIRED_FCC` 投票（`force_val` + `force_active=1`），用 `debug.tracing.screen_state` 判定亮灭屏，分别应用亮屏 / 息屏电流上限，解除原厂亮屏 7~9W 限流；默认关闭，`>=13700mA` 时自动清除 force 交还原厂；② **解容升级**——`GAUGE_SHUTDOWN_VOLTAGE` 与 `GAUGE_TERM_VOLTAGE` 拆为两个独立可调值，旧键 `SHUTDOWN_VOLTAGE` 自动迁移为两者同值；电池卡片与「全部数据」弹层同步展示双电压；③ **触控按应用自动切换**——新增 `TOUCH_AUTO_SWITCH` / `TOUCH_RATE_GLOBAL`、`touch_rules.conf` 规则与 `touch_names` 名称映射，WebUI 提供应用选择器（可搜应用名或包名）与规则增删改；④ 状态页磁贴改为 5 项，充电卡片新增「亮屏上限（FCC）」；⑤ 2% 防超级省电不再折叠；⑥ 修复表单 `scale` 导致的电流值保存后弹回默认值问题；⑦ 修复 Material 3 下分段控件换行；⑧ 详情曲线弹层上下留白，不再顶到状态栏；⑨ 资源引用加时间戳版本号，前端改版不再被 WebView 缓存；⑩ 诊断页充电会话还原为原版。
 - **`V2.0.0`（`versionCode=20000`，四页 WebUI 与双风格版）**：① WebUI 重构为四页导航（状态 / 配置 / 诊断 / 设置）；② 状态页新增实时功率曲线（240 点/10 分钟，复用现有轮询）与电池卡片（实时状态 + 健康度，含「全部数据」弹层）；③ 状态页按语义重新分类为模块状态 / 电池 / 充电 / 温控，消除同一数据多处重复；④ 新增双界面风格 `MIUIX`（默认）与 `Material 3`，各含亮暗双版本，风格与亮暗独立调节并持久化；⑤ 新增自定义强调色（6 色块 + 取色器 + `#RRGGBB` 输入 + 重置），双风格通用，派生色由 CSS `color-mix()` 按主题计算；⑥ 视觉规范改为小圆角（12/8px）+ 纯色容器，去掉装饰性渐变与毛玻璃，卡片内不再嵌套小卡（遥测格用竖分隔线、状态磁贴用左侧色条）；⑦ 底栏改为形态统一的悬浮液态玻璃胶囊（320dp / 64dp / 全圆角 / blur 30px，双风格仅覆盖配色）+ 返回顶部按钮；⑧ 新增媒体音量总阶数（15/30/50 或 5–100）与 ZRAM 内存压缩（压缩算法自动检测 + 容量预设/自定义，开机一次性接管）；⑨ 新增 2% 防超级省电（默认关闭）；⑩ 安装脚本自动合并并移除独立音量模块、独立内存压缩模块与解容辅助模块；⑪ 集成模块管理器横幅；⑫ 外链改为优先唤起本机应用；⑬ 诊断页移除重复的曲线预览图，改为入口按钮。
 - **`V1.1.0`（`versionCode=10100`，MHT 品牌与触控整合版）**：① 仓库更名为 `ace5pro-menghua-tool`，模块 ID 改为 `menghua_ace5pro`，显示名统一为「梦华 Ace 5 Pro 工具箱（Menghua Tool for Ace 5 Pro / MHT）」；② 内部脚本、配置、日志、CSV、锁文件、状态文件与 WebUI 品牌/路径全部改为 `menghua_ace5pro_*`；③ 集成 `touch_policy`：4 个触控 XML 开机 bind mount（失败回退 overlayfs）、采样率 120/240/360Hz 与 60–1000Hz 自定义、WebUI 触控卡片与状态；④ 安装脚本迁移旧 `pkr110_menghuaovo`/`cvchg` 配置与历史记录，并合并/移除独立触控模块；⑤ 保留 55W PPS、4560mV 性能档、2.8V 关机、智能温控与旁路让渡。
 - **`V1.0.0`（`versionCode=10000`，`PKR110-menghuaovo` 首个发布版）**：① 显示名、WebUI、README、安装提示统一为 `PKR110-menghuaovo`，作者 `酷安@使一颗心免于哀伤_ / GitHub@Menghua-ovo`，模块 ID/路径为 `pkr110_menghuaovo`，并自动迁移旧 `cvchg` 配置与历史记录；② 实机验证 55W PPS：配套 DTBO 将 `curr_max_ma/pps_strategy_normal_current` 提至 `5000`、`pps_ibat_over_*` 提至 `6400`、`pps_full_normal_*_vbat` 同步 `4560/4580`，模块新增 `PPS_55W_ENABLE` 开关并叠加原厂 41/43°C 温度档；③ 默认包络 `SETPOINT=4560mV`、`PPS_SETPOINT=4550mV`、`FAILSAFE=4575mV`、`THERMAL_TARGET=50.0°C`；④ 2.8V 关机/终止电压改为 WebUI 明确开关，固定 `2800mV`；⑤ 删除壳温注入、Timer Reset 参数、旁路强制 Buck 与无关进阶项；⑥ WebUI 修正 `PPS_CAP_MAX` 上限为 5000，新增 55W 状态徽标与 `PPS_CAP_EFF` 显示。

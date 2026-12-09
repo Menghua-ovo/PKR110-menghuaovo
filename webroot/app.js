@@ -119,7 +119,11 @@
     ["HARD_RED",                "inHardRed",          "HARD_RED",                1,  4570,  true],
     ["FAILSAFE",                "inFailsafe",         "FAILSAFE",                1,  4575,  true],
     ["FAILSAFE_HOLD_TICKS",     "inFsHold",           "FAILSAFE_HOLD_TICKS",     1,  3,     true],
-    ["FAILSAFE_RECOVER_MV",     "inFsRecover",        "FAILSAFE_RECOVER_MV",     1,  4200,  true]
+    ["FAILSAFE_RECOVER_MV",     "inFsRecover",        "FAILSAFE_RECOVER_MV",     1,  4200,  true],
+    ["BRIGHT_SCREEN_CAP_MAX",   "inBrightCapMax",     "亮屏上限",                1,  8000, false],
+    ["SCREEN_OFF_CAP_MAX",      "inScreenOffCap",     "息屏上限",                1,  13700, false],
+    ["GAUGE_SHUTDOWN_VOLTAGE",  "inShutdownVolt",     "软件关机电压",            1,  2800, false],
+    ["GAUGE_TERM_VOLTAGE",      "inTermVolt",         "电量计截止电压",          1,  2800, false]
   ];
 
   var NOTE_EVENT_MAP = {
@@ -147,6 +151,7 @@
   };
 
   var state = {
+    appNames: {},
     tab: "overview",
     status: null,
     formBaseline: null,
@@ -628,13 +633,24 @@
     var touchApplied = d.TOUCH_APPLIED === "1";
     var touchLoop = num(d.TOUCH_LOOP_PID, 0) > 0;
     var tRate = num(d.TOUCH_RATE, num(d.CFG_TOUCH_RATE, 360));
+    var tAuto = d.CFG_TOUCH_AUTO_SWITCH === "1";
+    var tGlobal = num(d.CFG_TOUCH_RATE_GLOBAL, num(d.CFG_TOUCH_RATE, 360));
+    var tRules = num(state.touchRuleCount, 0);
     var tCls, tMain, tSub;
     if (!touchOn) {
       tCls = "offline"; tMain = "已关闭"; tSub = "原厂 120Hz";
     } else if (!touchAvail) {
       tCls = "warn"; tMain = "不可用"; tSub = "缺少 touchHidlTest";
     } else if (touchApplied && touchLoop) {
-      tCls = "ok"; tMain = tRate + " Hz"; tSub = "采样率写入中";
+      tCls = "ok";
+      tMain = tRate + " Hz";
+      if (tAuto) {
+        /* 按应用切换：副标题说明当前档由规则决定，并标出全局兜底档 */
+        tSub = "全局 " + tGlobal + " Hz";
+        if (tRules > 0) tSub += " · " + tRules + " 条规则";
+      } else {
+        tSub = "固定档 · 采样率写入中";
+      }
     } else if (touchLoop) {
       tCls = "warn"; tMain = "写入异常"; tSub = "采样服务运行中";
     } else {
@@ -867,6 +883,117 @@
     return "未启用";
   }
 
+  /* 亮屏快充：只管开关与输入框可用性；数值由 Tab2 统一回填/保存机制处理 */
+  function renderBrightCap(d) {
+    var on = d.CFG_BRIGHT_SCREEN_CAP_ENABLE === "1";
+    setSwitch("brightCapSwitch", on);
+    var a1 = $("inBrightCapMax"); if (a1) a1.disabled = !on;
+    var a2 = $("inScreenOffCap"); if (a2) a2.disabled = !on;
+    var blk = $("brightCapBlock");
+    if (blk) { blk.style.opacity = on ? "" : "0.55"; blk.style.pointerEvents = on ? "" : "none"; }
+  }
+  function renderTouchAuto(d) {
+    var on = d.CFG_TOUCH_AUTO_SWITCH === "1";
+    setSwitch("touchAutoSwitch", on);
+    var g = num(d.CFG_TOUCH_RATE_GLOBAL, num(d.CFG_TOUCH_RATE, 360));
+    var cur = $("touchGlobalCurrent");
+    if (cur) cur.textContent = on ? ("全局 " + g + "Hz") : "未启用";
+    var grp = $("touchGlobalGroup");
+    if (grp) {
+      var btns = grp.querySelectorAll("[data-touch-global]");
+      for (var i = 0; i < btns.length; i++) {
+        var v = num(btns[i].getAttribute("data-touch-global"), 0);
+        btns[i].classList.toggle("active", v === g);
+      }
+      grp.style.opacity = on ? "" : "0.5";
+    }
+    renderTouchRulesVisibility(on);
+    updateTouchAutoState(on, num(state.touchRuleCount, 0), g);
+  }
+
+  /* 折叠条上的状态徽标：收起时也能看出当前配置 */
+  function updateTouchAutoState(on, ruleCount, globalRate) {
+    var el = $("touchAutoState");
+    if (!el) return;
+    if (!on) {
+      el.textContent = "关闭";
+      el.className = "touch-auto-state off";
+      return;
+    }
+    var parts = ["自动"];
+    if (ruleCount > 0) parts.push(ruleCount + " 条规则");
+    parts.push(globalRate + "Hz");
+    el.textContent = parts.join(" · ");
+    el.className = "touch-auto-state on";
+  }
+
+  function renderTouchRulesVisibility(autoOn) {
+    var blk = $("touchRulesBlock");
+    if (!blk) return;
+    blk.style.opacity = autoOn ? "" : "0.55";
+    blk.style.pointerEvents = autoOn ? "" : "none";
+  }
+
+  function renderTouchRules(kv) {
+    var list = $("touchRulesList");
+    var cnt = $("touchRulesCount");
+    if (!list) return;
+    var n = num(kv.RULE_COUNT, 0);
+    state.touchRuleCount = n;
+    if (cnt) cnt.textContent = n > 0 ? (n + " 条") : "暂无";
+    if (state.status) {
+      updateTouchAutoState(
+        state.status.CFG_TOUCH_AUTO_SWITCH === "1", n,
+        num(state.status.CFG_TOUCH_RATE_GLOBAL, num(state.status.CFG_TOUCH_RATE, 360)));
+    }
+    list.innerHTML = "";
+    if (n === 0) {
+      var p = document.createElement("p");
+      p.className = "touch-tip";
+      p.textContent = "暂无规则。点下方「选择应用」挑选（常见应用自动带名称，其他显示包名）。";
+      list.appendChild(p);
+      return;
+    }
+    for (var i = 1; i <= n; i++) {
+      var pkg = kv["RULE_" + i + "_PKG"] || "";
+      var rate = kv["RULE_" + i + "_RATE"] || "";
+      if (!pkg) continue;
+      var row = document.createElement("div");
+      row.className = "touch-rule-row";
+      var name = document.createElement("span");
+      name.className = "touch-rule-pkg";
+      var _al = (typeof appLabel === "function") ? appLabel(pkg) : "";
+      name.textContent = _al ? (_al + "  " + pkg) : pkg;
+      if (_al) name.title = pkg;
+      var badge = document.createElement("span");
+      badge.className = "touch-rule-rate";
+      badge.textContent = rate + "Hz";
+      var del = document.createElement("button");
+      del.type = "button";
+      del.className = "touch-rule-del";
+      del.textContent = "×";
+      del.setAttribute("data-rule-del", pkg);
+      row.appendChild(name);
+      row.appendChild(badge);
+      row.appendChild(del);
+      /* 点整行（除删除键外）打开采样率编辑 */
+      (function (p, r) {
+        row.addEventListener("click", function (e) {
+          if (e.target === del) return;
+          openRuleEdit(p, r);
+        });
+      })(pkg, rate);
+      list.appendChild(row);
+    }
+  }
+
+  async function loadTouchRules() {
+    var res = await execAsync(sh("touch_rules list"));
+    var kv = parseKV(res.out);
+    renderTouchRules(kv);
+    return kv;
+  }
+
   function renderNotices(d) {
     var hasK = hasKsu();
     var isHt = d.CTL_PHASE === "high_temp" || d.HT_HOLD === "1";
@@ -1088,9 +1215,10 @@
     }
     // 截止电压：取运行期实际生效值，未启用时显示原厂 3100
     if ($("healthCutoff")) {
-      var cut = num(d.EFF_SHUTDOWN_VOLTAGE, 0);
-      var cutEn = d.EFF_SHUTDOWN_ENABLE === "1" || d.CFG_SHUTDOWN_ENABLE === "1";
-      $("healthCutoff").textContent = cut > 0 ? (cutEn ? cut : "3100") : "—";
+      var _cutEn = d.CFG_SHUTDOWN_ENABLE === "1";
+      var _cutS = num(d.CFG_GAUGE_SHUTDOWN_VOLTAGE, num(d.CFG_SHUTDOWN_VOLTAGE, 2800));
+      var _cutT = num(d.CFG_GAUGE_TERM_VOLTAGE, _cutS);
+      $("healthCutoff").textContent = _cutEn ? (_cutS + " / " + _cutT) : ("3100 / 3100");
     }
   }
 
@@ -1179,6 +1307,14 @@
     if ($("thermalTemp")) $("thermalTemp").textContent = bt;
     if ($("thermalTargetVal")) $("thermalTargetVal").textContent = (num(d.CFG_THERMAL_TARGET, 450) / 10).toFixed(1);
     if ($("thermalCeil")) $("thermalCeil").textContent = effCeil;
+
+    /* 亮屏上限：关闭显示原厂 7~9W，开启显示接管值 */
+    var _bfOn = d.CFG_BRIGHT_SCREEN_CAP_ENABLE === "1";
+    var _bfMax = num(d.CFG_BRIGHT_SCREEN_CAP_MAX, 8000);
+    var _bfVal = $("brightFccVal");
+    var _bfUnit = $("brightFccUnit");
+    if (_bfVal) _bfVal.textContent = _bfOn ? String(_bfMax) : "原厂";
+    if (_bfUnit) _bfUnit.textContent = _bfOn ? "mA · 已接管" : "7~9W 限流中";
     if ($("thermalEngage")) {
       $("thermalEngage").textContent = (num(d.CFG_ENGAGE_MAX_TEMP, 500) / 10).toFixed(1);
     }
@@ -1258,6 +1394,8 @@
     var touchCfgRate = num(d.CFG_TOUCH_RATE, 360);
     var touchEffRate = num(d.TOUCH_RATE, touchCfgRate);
     setSwitch("touchSwitch", touchOn);
+    renderBrightCap(d);
+    renderTouchAuto(d);
     renderTouchRate(touchCfgRate, touchAvail, touchOn);
     if ($("touchNodePill")) {
       var tpEl = $("touchNodePill");
@@ -1808,7 +1946,11 @@
 
     var cut = num(d.EFF_SHUTDOWN_VOLTAGE, 0);
     var cutEn = d.EFF_SHUTDOWN_ENABLE === "1" || d.CFG_SHUTDOWN_ENABLE === "1";
-    setv("hsCutoff", cut > 0 ? (cutEn ? cut : 3100) + " mV" : "—");
+    var cutS = num(d.CFG_GAUGE_SHUTDOWN_VOLTAGE, cut || 2800);
+    var cutT = num(d.CFG_GAUGE_TERM_VOLTAGE, cutS);
+    setv("hsCutoff", cutEn ? (cutS + " mV") : "原厂 3100 mV");
+    setv("hsTerm", cutEn ? (cutT + " mV") : "原厂 3100 mV");
+    setv("hsJierong", cutEn ? ("已启用 · 门限 " + Math.min(cutS, cutT) + " mV") : "未启用");
   }
 
   function openHealthSheet() {
@@ -2242,14 +2384,36 @@
       html.push('<text x="2" y="9" text-anchor="start" fill="var(--mx-text-muted)" font-size="9" font-weight="600">功率 W</text>');
     }
 
-    // 后端已按极值+事件保真降采样（<=160 点），前端直接全量绘制
+    // 后端已按极值+事件保真降采样（<=160 点）。
+    // 用 Catmull-Rom 转三次贝塞尔，避免扎眼的折线；点数多时张力取 1.0 足够顺滑又不过冲。
     for (var ci = 0; ci < active.length; ci++) {
       var m2 = active[ci];
-      var buf = [];
-      for (var ii = 0; ii < points.length; ii++) {
-        buf.push(px[ii].toFixed(1) + "," + ysArr[m2.key][ii].toFixed(1));
+      var xs2 = px, ys2 = ysArr[m2.key];
+      var n2 = xs2.length;
+      if (n2 === 0) continue;
+      if (n2 === 1) {
+        html.push('<circle cx="' + xs2[0].toFixed(1) + '" cy="' + ys2[0].toFixed(1) + '" r="2" fill="' + m2.color + '"/>');
+        continue;
       }
-      html.push('<polyline fill="none" stroke="' + m2.color + '" stroke-width="' + (m2.key === "power" ? 1.6 : 1.1) + '" stroke-linejoin="round" stroke-linecap="round" points="' + buf.join(" ") + '"/>');
+      var dpath = "M" + xs2[0].toFixed(1) + "," + ys2[0].toFixed(1);
+      for (var ii = 0; ii < n2 - 1; ii++) {
+        var p0x = (ii > 0) ? xs2[ii - 1] : xs2[ii];
+        var p0y = (ii > 0) ? ys2[ii - 1] : ys2[ii];
+        var p1x = xs2[ii], p1y = ys2[ii];
+        var p2x = xs2[ii + 1], p2y = ys2[ii + 1];
+        var p3x = (ii + 2 < n2) ? xs2[ii + 2] : p2x;
+        var p3y = (ii + 2 < n2) ? ys2[ii + 2] : p2y;
+        var c1x = p1x + (p2x - p0x) / 6;
+        var c1y = p1y + (p2y - p0y) / 6;
+        var c2x = p2x - (p3x - p1x) / 6;
+        var c2y = p2y - (p3y - p1y) / 6;
+        dpath += " C" + c1x.toFixed(1) + "," + c1y.toFixed(1) +
+                 " " + c2x.toFixed(1) + "," + c2y.toFixed(1) +
+                 " " + p2x.toFixed(1) + "," + p2y.toFixed(1);
+      }
+      html.push('<path d="' + dpath + '" fill="none" stroke="' + m2.color +
+        '" stroke-width="' + (m2.key === "power" ? 1.7 : 1.2) +
+        '" stroke-linejoin="round" stroke-linecap="round"/>');
     }
 
     // 各系列最高/最低点标注（带简易碰撞检测顺移，避免文字重叠）
@@ -2467,18 +2631,22 @@
     }
 
     var protoLabel = PROTO_MAP[kv.PROTO] || (kv.PROTO || "—");
+    /* 诊断页已改为会话列表，csvStats 容器不再存在——必须判空，
+       否则这里抛 TypeError 会被外层 catch 成「读取该会话失败」。 */
     var statsHost = $("csvStats");
-    statsHost.textContent = "";
-    var statItems = [
-      "点数 " + (kv.ROWS || 0),
-      "峰值 " + (kv.PEAK_W || 0) + "W",
-      "峰温 " + (kv.PEAK_T || 0) + "°C",
-      protoLabel + " · TR " + (kv.TIMER_DONE || 0)
-    ];
-    for (var sIdx = 0; sIdx < statItems.length; sIdx++) {
-      var sp = document.createElement("span");
-      sp.textContent = statItems[sIdx];
-      statsHost.appendChild(sp);
+    if (statsHost) {
+      statsHost.textContent = "";
+      var statItems = [
+        "点数 " + (kv.ROWS || 0),
+        "峰值 " + (kv.PEAK_W || 0) + "W",
+        "峰温 " + (kv.PEAK_T || 0) + "°C",
+        protoLabel + " · TR " + (kv.TIMER_DONE || 0)
+      ];
+      for (var sIdx = 0; sIdx < statItems.length; sIdx++) {
+        var sp = document.createElement("span");
+        sp.textContent = statItems[sIdx];
+        statsHost.appendChild(sp);
+      }
     }
 
     var rows = String(kv._BODY || "").trim().split(/\r?\n/).filter(Boolean);
@@ -2540,6 +2708,25 @@
         }
       });
     });
+  }
+
+  /* ---------------- 充电会话列表（迷你折线）---------------- */
+  function fmtDur(sec) {
+    sec = Math.max(0, Math.round(sec));
+    var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s2 = sec % 60;
+    if (h > 0) return h + "小时" + m + "分";
+    if (m > 0) return m + "分" + s2 + "秒";
+    return s2 + "秒";
+  }
+
+  function fmtTime(epoch) {
+    var d = new Date(epoch * 1000);
+    if (isNaN(d.getTime())) return "—";
+    var mm = ("0" + (d.getMonth() + 1)).slice(-2);
+    var dd = ("0" + d.getDate()).slice(-2);
+    var hh = ("0" + d.getHours()).slice(-2);
+    var mi = ("0" + d.getMinutes()).slice(-2);
+    return mm + "/" + dd + " " + hh + ":" + mi;
   }
 
   function renderCsvChart(points) {
@@ -3185,6 +3372,165 @@
       });
     });
 
+    /* ---- 亮屏策略 ---- */
+    onEl("brightCapSwitch", "click", function () {
+      enqueueMutation(async function () {
+        if (!state.status) return;
+        var prev = state.status.CFG_BRIGHT_SCREEN_CAP_ENABLE === "1" ? "1" : "0";
+        var next = prev === "1" ? "0" : "1";
+        setSwitch("brightCapSwitch", next === "1");
+        state.status.CFG_BRIGHT_SCREEN_CAP_ENABLE = next;
+        await applyConfPairs(["BRIGHT_SCREEN_CAP_ENABLE=" + next], {
+          quiet: true,
+          revertOnFail: true,
+          keepDirty: true,
+          successMsg: next === "1"
+            ? "亮屏限制已开启；亮屏时电流压到上限值，息屏自动恢复"
+            : "亮屏限制已关闭；电流上限恢复到完整值",
+          onRollback: function () {
+            if (state.status) state.status.CFG_BRIGHT_SCREEN_CAP_ENABLE = prev;
+            setSwitch("brightCapSwitch", prev === "1");
+          }
+        });
+        renderBrightCap(state.status || {});
+      });
+    });
+
+
+    /* ---- 按应用自动切换 ---- */
+    onEl("touchAutoSwitch", "click", function () {
+      enqueueMutation(async function () {
+        if (!state.status) return;
+        var prev = state.status.CFG_TOUCH_AUTO_SWITCH === "1" ? "1" : "0";
+        var next = prev === "1" ? "0" : "1";
+        setSwitch("touchAutoSwitch", next === "1");
+        state.status.CFG_TOUCH_AUTO_SWITCH = next;
+        var pairs = ["TOUCH_AUTO_SWITCH=" + next];
+        if (next === "1") {
+          pairs.push("TOUCH_RATE_GLOBAL=" + num(state.status.CFG_TOUCH_RATE_GLOBAL, num(state.status.CFG_TOUCH_RATE, 360)));
+        }
+        await applyConfPairs(pairs, {
+          quiet: true, revertOnFail: true, keepDirty: true,
+          successMsg: next === "1"
+            ? "按应用切换已开启；约 2 秒内按规则生效，未命中规则用全局档"
+            : "按应用切换已关闭；恢复单一固定采样率",
+          onRollback: function () {
+            if (state.status) state.status.CFG_TOUCH_AUTO_SWITCH = prev;
+            setSwitch("touchAutoSwitch", prev === "1");
+          }
+        });
+        renderTouchAuto(state.status);
+      });
+    });
+
+    (function bindTouchGlobalGroup() {
+      var group = $("touchGlobalGroup");
+      if (!group) return;
+      group.addEventListener("click", function (e) {
+        var btn = e.target && e.target.closest ? e.target.closest("[data-touch-global]") : null;
+        if (!btn || !group.contains(btn)) return;
+        var v = num(btn.getAttribute("data-touch-global"), 0);
+        if (!v) return;
+        enqueueMutation(async function () {
+          var prev = num(state.status ? state.status.CFG_TOUCH_RATE_GLOBAL : 360, 360);
+          if (state.status) state.status.CFG_TOUCH_RATE_GLOBAL = String(v);
+          renderTouchAuto(state.status || {});
+          await applyConfPairs(["TOUCH_RATE_GLOBAL=" + v], {
+            quiet: true, revertOnFail: true, keepDirty: true,
+            successMsg: "全局档位已设为 " + v + "Hz",
+            onRollback: function () {
+              if (state.status) state.status.CFG_TOUCH_RATE_GLOBAL = String(prev);
+              renderTouchAuto(state.status || {});
+            }
+          });
+        });
+      });
+    })();
+
+    /* ---- 规则增删 ---- */
+    (function bindTouchRuleRate() {
+      var grp = $("touchRuleRateGroup");
+      if (!grp) return;
+      grp.addEventListener("click", function (e) {
+        var btn = e.target && e.target.closest ? e.target.closest("[data-rule-rate]") : null;
+        if (!btn || !grp.contains(btn)) return;
+        state.touchRuleRate = num(btn.getAttribute("data-rule-rate"), 120);
+        var all = grp.querySelectorAll("[data-rule-rate]");
+        for (var i = 0; i < all.length; i++) {
+          all[i].classList.toggle("active", all[i] === btn);
+        }
+      });
+    })();
+
+    onEl("touchRuleFgBtn", "click", openAppPicker);
+
+    onEl("appPickerSearch", "input", function () {
+      var kw = this.value;
+      if (appSearchTimer) clearTimeout(appSearchTimer);
+      appSearchTimer = setTimeout(function () { doAppSearch(kw); }, 320);
+    });
+
+    onEl("appPickerSheet", "click", function (e) {
+      if (e.target && e.target.hasAttribute && e.target.hasAttribute("data-close")) closeAppPicker();
+    });
+
+    onEl("ruleEditSheet", "click", function (e) {
+      if (e.target && e.target.hasAttribute && e.target.hasAttribute("data-close")) closeRuleEdit();
+    });
+
+    onEl("ruleEditSave", "click", function () {
+      var pkg = RULE_EDIT.pkg, rate = RULE_EDIT.rate;
+      if (!pkg) return;
+      enqueueMutation(async function () {
+        var res = await execAsync(sh("touch_rules add '" + pkg + "' " + rate));
+        var kv = parseKV(res.out);
+        if (isCmdOk(res, kv)) {
+          toast(pkg + " \u2192 " + rate + "Hz");
+          closeRuleEdit();
+          await loadTouchRules();
+        } else {
+          toast(formatCmdError(res, kv, "保存失败"));
+        }
+      });
+    });
+
+    onEl("touchRuleAddBtn", "click", function () {
+      enqueueMutation(async function () {
+        var inp = $("inTouchRulePkg");
+        var pkg = inp ? String(inp.value || "").trim() : "";
+        if (!/^[A-Za-z0-9_.]+$/.test(pkg)) { toast("包名格式不对"); return; }
+        var rate = state.touchRuleRate || 120;
+        var res = await execAsync(sh("touch_rules add '" + pkg + "' " + rate));
+        var kv = parseKV(res.out);
+        if (isCmdOk(res, kv)) {
+          toast("已添加 " + pkg + " → " + rate + "Hz");
+          if (inp) inp.value = "";
+          await loadTouchRules();
+        } else {
+          toast("添加失败");
+        }
+      });
+    });
+
+    $("touchRulesList") && $("touchRulesList").addEventListener("click", function (e) {
+      var btn = e.target && e.target.closest ? e.target.closest("[data-rule-del]") : null;
+      if (!btn) return;
+      var pkg = btn.getAttribute("data-rule-del");
+      enqueueMutation(async function () {
+        await execAsync(sh("touch_rules del '" + pkg + "'"));
+        toast("已删除 " + pkg);
+        await loadTouchRules();
+      });
+    });
+
+    onEl("touchRuleClearBtn", "click", function () {
+      enqueueMutation(async function () {
+        await execAsync(sh("touch_rules clear"));
+        toast("规则已清空");
+        await loadTouchRules();
+      });
+    });
+
     (function bindTouchRateGroup() {
       var group = $("touchRateGroup");
       if (!group) return;
@@ -3717,7 +4063,10 @@
       requestDeleteCsv(fn);
     });
     onEl("deleteCsvBtn", "click", function () {
-      requestDeleteCsv($("csvSelect").value);
+      var sel = $("csvSelect");
+      var bn = sel ? sel.value : "";
+      if (!bn) { toast("暂无可删除的 CSV 记录"); return; }
+      requestDeleteCsv(bn);
     });
     onEl("csvModalBackdrop", "click", function (e) {
       if (e.target === $("csvModalBackdrop")) closeCsvModal();
@@ -3786,7 +4135,8 @@
 
     onEl("exportCsvBtn", "click", async function () {
       if (state.busy) return;
-      var bn = $("csvSelect").value;
+      var sel = $("csvSelect");
+      var bn = sel ? sel.value : "";
       if (!bn) { toast("暂无可导出的 CSV"); return; }
       if (!isValidCsvName(bn)) { toast("无效的记录文件名"); return; }
       setBusy(true);
@@ -3853,6 +4203,421 @@
   bindBackTop();
   bindAboutLinks();
   loadStatus(true).catch(function () {});
+  loadTouchRules().catch(function () {});
+  loadAppNames().then(function () { loadTouchRules().catch(function () {}); }).catch(function () {});
+
+  /* ================= 充电会话（独立实现，不依赖旧的 csvSelect 渲染） ================= */
+
+
+
+
+
+
+
+
+
+
+  /* ================= 应用选择器 + 规则编辑 ================= */
+  /* 常见应用别名（拿不到系统 label，用内置表补中文名，搜「王者」也能命中） */
+  var APP_ALIAS = {
+    /* ---- 腾讯 · 游戏 ---- */
+    "com.tencent.tmgp.sgame": "王者荣耀",
+    "com.tencent.tmgp.pubgmhd": "和平精英",
+    "com.tencent.tmgp.speedmobile": "QQ飞车",
+    "com.tencent.tmgp.speed": "QQ飞车",
+    "com.tencent.lolm": "英雄联盟手游",
+    "com.riotgames.league.wildrift": "英雄联盟手游",
+    "com.tencent.gamehelper.smoba": "掌上英雄联盟",
+    "com.tencent.gamehelper.pg": "和平营地",
+    "com.tencent.tmgp.dfm": "三角洲行动",
+    "com.tencent.tmgp.cf": "穿越火线",
+    "com.tencent.tmgp.dnf": "DNF手游",
+    "com.tencent.tmgp.wuxia": "天涯明月刀",
+    "com.tencent.tmgp.gnyx": "火影忍者",
+    "com.tencent.KiHan": "火影忍者",
+    "com.tencent.jkchess": "金铲铲之战",
+    "com.tencent.tmgp.zzs": "火影忍者OL",
+    "com.tencent.tmgp.qqsgs": "QQ三国",
+    "com.tencent.tmgp.koei": "三国志战略版",
+    "com.tencent.tmgp.legou": "乐高无限",
+    "com.tencent.tmgp.ffom": "自由幻想",
+    "com.tencent.tmgp.speed2": "QQ飞车",
+    "com.tencent.tmgp.ddtank": "弹弹堂",
+    /* ---- 腾讯 · 应用 ---- */
+    "com.tencent.mm": "微信",
+    "com.tencent.mobileqq": "QQ",
+    "com.tencent.tim": "TIM",
+    "com.tencent.wework": "企业微信",
+    "com.tencent.mtt": "QQ浏览器",
+    "com.tencent.qqlive": "腾讯视频",
+    "com.tencent.qqmusic": "QQ音乐",
+    "com.tencent.karaoke": "全民K歌",
+    "com.tencent.androidqqmail": "QQ邮箱",
+    "com.tencent.djcity": "腾讯文档",
+    "com.tencent.start": "腾讯START",
+    "com.tencent.weishi": "微视",
+    "com.tencent.qqpim": "QQ同步助手",
+    /* ---- 网易 ---- */
+    "com.netease.party": "蛋仔派对",
+    "com.netease.mrzh": "明日之后",
+    "com.netease.g78na.gb": "第五人格",
+    "com.netease.onmyoji": "阴阳师",
+    "com.netease.cloudmusic": "网易云音乐",
+    "com.netease.music": "网易云音乐",
+    "com.netease.newsreader.activity": "网易新闻",
+    "com.netease.nshm": "逆水寒",
+    "com.netease.pm02": "暗黑破坏神不朽",
+    "com.netease.acerola": "蛋仔派对",
+    "com.netease.yhtj": "永劫无间手游",
+    /* ---- 米哈游 / 库洛 ---- */
+    "com.miHoYo.Yuanshen": "原神",
+    "com.miHoYo.hkrpg": "崩坏星穹铁道",
+    "com.miHoYo.bh3": "崩坏3",
+    "com.miHoYo.zenless": "绝区零",
+    "com.HoYoverse.hkrpgoversea": "崩铁国际服",
+    "com.kurogame.mingchao": "鸣潮",
+    "com.kurogame.kjq": "库街区",
+    "com.kurogame.pgr": "战双帕弥什",
+    /* ---- 字节 / 其他大厂 ---- */
+    "com.ss.android.ugc.aweme": "抖音",
+    "com.ss.android.article.news": "今日头条",
+    "com.ss.android.ugc.live": "抖音火山版",
+    "com.ss.android.article.lite": "头条极速版",
+    "com.xingin.xhs": "小红书",
+    "com.phoenix.read": "番茄小说",
+    "com.sina.weibo": "微博",
+    "com.zhihu.android": "知乎",
+    "tv.danmaku.bili": "哔哩哔哩",
+    "com.douban.frodo": "豆瓣",
+    "com.taptap": "TapTap",
+    "com.taptap.global": "TapTap国际",
+    "com.taobao.taobao": "淘宝",
+    "com.eg.android.AlipayGphone": "支付宝",
+    "com.alibaba.android.rimet": "钉钉",
+    "com.taobao.idlefish": "闲鱼",
+    "com.cainiao.wireless": "菜鸟",
+    "com.jingdong.app.mall": "京东",
+    "com.xunmeng.pinduoduo": "拼多多",
+    "com.achievo.vipshop": "唯品会",
+    "com.sankuai.meituan": "美团",
+    "me.ele": "饿了么",
+    "com.autonavi.minimap": "高德地图",
+    "com.baidu.BaiduMap": "百度地图",
+    "com.baidu.searchbox": "百度",
+    "com.UCMobile": "UC浏览器",
+    "com.qiyi.video": "爱奇艺",
+    "com.youku.phone": "优酷",
+    "com.hunantv.imgo.activity": "芒果TV",
+    "air.tv.douyu.android": "斗鱼",
+    "com.duowan.kiwi": "虎牙直播",
+    "com.xycz.simple_live": "Simple Live",
+    "com.xunlei.downloadprovider": "迅雷",
+    "com.netease.uuremote": "UU加速器",
+    /* ---- 游戏 · 其他 ---- */
+    "com.dts.freefireth": "Free Fire",
+    "com.tencent.ig": "PUBG Mobile",
+    "com.garena.game.codm": "使命召唤手游",
+    "com.activision.callofduty.shooter": "使命召唤手游",
+    "com.ea.gp.apexlegendsmobilefps": "Apex手游",
+    "com.mobile.legends": "无尽对决",
+    "com.supercell.clashofclans": "部落冲突",
+    "com.supercell.brawlstars": "荒野乱斗",
+    "com.levelinfinite.sgameGlobal": "王者荣耀国际服",
+    "com.mojang.minecraftpe": "我的世界",
+    "com.netease.mc": "我的世界网易版",
+    "com.hottagames.yh.laohu": "元气骑士",
+    "com.aliothmoon.maameow": "MAA",
+    "com.hypergryph.arknights": "明日方舟",
+    "com.hypergryph.arknights.bilibili": "明日方舟B服",
+    "com.bilibili.fatego": "FGO",
+    "com.miHoYo.bh3.bilibili": "崩坏3B服",
+    /* ---- 系统 / 工具 ---- */
+    "com.oplus.camera": "相机",
+    "com.coloros.gallery3d": "相册",
+    "com.coloros.calculator": "计算器",
+    "com.coloros.calendar": "日历",
+    "com.coloros.alarmclock": "时钟",
+    "com.coloros.soundrecorder": "录音机",
+    "com.coloros.note": "便签",
+    "com.coloros.filemanager": "文件管理",
+    "com.coloros.weather2": "天气",
+    "com.android.settings": "设置",
+    "com.android.chrome": "Chrome",
+    "com.microsoft.emmx": "Edge",
+    "com.google.android.youtube": "YouTube",
+    "com.twitter.android": "X",
+    "com.github.android": "GitHub",
+    "com.termux": "Termux",
+    "com.itos.metric.monitor": "Metric Monitor",
+    "com.pmahz": "pmahz",
+    "com.vasthread.webviewtv.v2": "WebViewTV",
+    "bin.mt.plus": "MT管理器",
+    "com.ireddragonicy.konabessnext": "Konabess",
+    "cn.astriafr.acobattery": "ACO Battery",
+    "com.dijia1124.plusplusbattery": "++Battery",
+    "com.zte.smarthome": "中兴智慧生活",
+    "com.MobileTicket": "铁路12306",
+    "com.chinamworld.main": "中国建设银行",
+    "cn.wps.moffice_eng": "WPS Office",
+    "com.example.piliplus": "PiliPlus",
+    "com.tencent.tmgp.pubgm": "和平精英",
+    "com.tencent.tmgp.sgame.lite": "王者荣耀"
+  };
+
+  var APP_LIST = [];
+
+  function appLabel(pkg) {
+    if (!pkg) return "";
+    /* 优先级：用户映射 app_names.conf > 内置别名表 */
+    if (state.appNames && state.appNames[pkg]) return state.appNames[pkg];
+    return APP_ALIAS[pkg] || "";
+  }
+
+  /* 读 app_names.conf（用户维护的应用名） */
+  async function loadAppNames() {
+    try {
+      var res = await execAsync(sh("touch_names list"));
+      var kv = parseKV(res.out);
+      var n = num(kv.NAME_COUNT, 0);
+      var map = {};
+      for (var i = 1; i <= n; i++) {
+        var p = kv["NAME_" + i + "_PKG"] || "";
+        var v = kv["NAME_" + i + "_VAL"] || "";
+        if (p) map[p] = v;
+      }
+      state.appNames = map;
+      return map;
+    } catch (e) {
+      state.appNames = state.appNames || {};
+      return state.appNames;
+    }
+  }
+
+  /* 把名称写进 app_names.conf（选应用时自动记录一次，之后就有名字了） */
+  async function rememberAppName(pkg, name) {
+    if (!pkg || !name) return;
+    if (state.appNames && state.appNames[pkg] === name) return;
+    try {
+      await execAsync(sh("touch_names setname '" + pkg + "' '" + String(name).replace(/'/g, "") + "'"));
+      if (!state.appNames) state.appNames = {};
+      state.appNames[pkg] = name;
+    } catch (e) { /* 静默 */ }
+  }
+
+  /* 应用列表：不在前端缓存全量（30KB 会被 exec 截断），改为按关键词向后端要 */
+  async function fetchApps(keyword) {
+    var kw = String(keyword || "").trim();
+    var cmd = kw ? ("touch_apps '" + kw.replace(/'/g, "") + "' 80") : "touch_apps";
+    var res = await execAsync(sh(cmd));
+    var kv = parseKV(res.out);
+    var n = num(kv.APP_COUNT, 0);
+    var out = [];
+    for (var i = 1; i <= n; i++) {
+      var raw = kv["APP_" + i] || "";
+      if (!raw) continue;
+      var seg = raw.split("|");
+      var pkg = (seg[0] || "").trim();
+      if (!pkg) continue;
+      out.push({ pkg: pkg, label: (seg[1] || "").trim(), sys: ((seg[2] || "3").trim() === "1") });
+    }
+    return out;
+  }
+
+  /* 中文别名 -> 包名（后端只认包名，中文关键词先在这里翻译成包名再补进结果） */
+  function aliasMatch(kw) {
+    var out = [];
+    if (!kw) return out;
+    var k = kw.toLowerCase();
+    for (var pkg in APP_ALIAS) {
+      if (!APP_ALIAS.hasOwnProperty(pkg)) continue;
+      if (APP_ALIAS[pkg].toLowerCase().indexOf(k) >= 0) out.push(pkg);
+    }
+    return out;
+  }
+
+  function renderAppRows(list, keyword) {
+    var box = $("appPickerList");
+    if (!box) return;
+    box.textContent = "";
+    var kw = String(keyword || "").trim().toLowerCase();
+
+    /* 中文别名命中项排前面 */
+    var seen = {};
+    var merged = [];
+    /* 系统返回的结果（已带真实应用名），保持后端顺序 */
+    for (var j = 0; j < list.length; j++) {
+      var it = list[j];
+      var pk = (typeof it === "string") ? it : it.pkg;
+      if (!pk || seen[pk]) continue;
+      seen[pk] = 1;
+      merged.push({ pkg: pk, label: (typeof it === "string") ? "" : (it.label || ""), sys: (typeof it === "string") ? false : !!it.sys });
+    }
+    /* 别名表命中但后端没返回的，补到前面（中文搜索兜底） */
+    var aliases = aliasMatch(kw);
+    var front = [];
+    for (var i = 0; i < aliases.length; i++) {
+      if (!seen[aliases[i]]) { seen[aliases[i]] = 1; front.push({ pkg: aliases[i], label: appLabel(aliases[i]), sys: false }); }
+    }
+    merged = front.concat(merged);
+
+    if (!merged.length) {
+      var e = document.createElement("div");
+      e.className = "sess-empty";
+      e.textContent = kw ? "没有匹配的应用（已搜索全部 743 个应用）" : "没有可用的应用";
+      box.appendChild(e);
+      return;
+    }
+
+    for (var k = 0; k < merged.length; k++) {
+      var item = merged[k];
+      var p = item.pkg;
+      var label = item.label || appLabel(p);
+      var row = document.createElement("div");
+      row.className = "app-picker-item";
+      row.setAttribute("data-pkg", p);
+
+      var nm = document.createElement("span");
+      nm.className = "app-picker-name";
+      nm.textContent = label || p.split(".").pop();
+
+      var pg = document.createElement("span");
+      pg.className = "app-picker-pkg";
+      pg.textContent = p;
+
+      row.appendChild(nm);
+      row.appendChild(pg);
+      row.addEventListener("click", function () {
+        var pkg = this.getAttribute("data-pkg");
+        var inp = $("inTouchRulePkg");
+        if (inp) inp.value = pkg;
+        var known = appLabel(pkg);
+        if (known) rememberAppName(pkg, known);
+        closeAppPicker();
+        toast("已选择：" + (known ? (known + "（" + pkg + "）") : pkg));
+      });
+      box.appendChild(row);
+    }
+  }
+
+  var appSearchTimer = null;
+
+  function doAppSearch(kw) {
+    var box = $("appPickerList");
+    if (box) box.innerHTML = '<div class="sess-empty">搜索中…</div>';
+    fetchApps(kw).then(function (list) {
+      renderAppRows(list, kw);
+    }).catch(function () {
+      if (box) box.innerHTML = '<div class="sess-empty">搜索失败</div>';
+    });
+  }
+
+  function openAppPicker() {
+    var layer = $("appPickerSheet");
+    if (!layer) return;
+    var sheet = layer.querySelector(".mx-sheet");
+    if (!sheet) return;
+    var box = $("appPickerList");
+    if (box) box.innerHTML = '<div class="sess-empty">加载中…</div>';
+    var inp = $("appPickerSearch");
+    if (inp) inp.value = "";
+    layer.classList.remove("is-open");
+    sheet.classList.remove("is-in", "is-out");
+    layer.hidden = false;
+    if (typeof syncScrollLock === "function") syncScrollLock();
+    var started = false;
+    function anim() {
+      if (started) return;
+      started = true;
+      layer.classList.add("is-open");
+      sheet.classList.add("is-in");
+    }
+    requestAnimationFrame(function () { requestAnimationFrame(anim); });
+    setTimeout(anim, 32);
+    doAppSearch("");
+  }
+
+  function closeAppPicker() {
+    var layer = $("appPickerSheet");
+    if (!layer || layer.hidden) return;
+    var sheet = layer.querySelector(".mx-sheet");
+    if (sheet) {
+      sheet.classList.remove("is-in");
+      sheet.classList.add("is-out");
+    }
+    layer.classList.remove("is-open");
+    setTimeout(function () {
+      layer.hidden = true;
+      if (sheet) sheet.classList.remove("is-out");
+      if (typeof syncScrollLock === "function") syncScrollLock();
+    }, 240);
+  }
+
+  /* ---- 规则编辑 ---- */
+  var RULE_EDIT = { pkg: "", rate: 0 };
+
+  function openRuleEdit(pkg, rate) {
+    RULE_EDIT.pkg = pkg;
+    RULE_EDIT.rate = num(rate, 120);
+    var layer = $("ruleEditSheet");
+    if (!layer) return;
+    var sheet = layer.querySelector(".mx-sheet");
+    if (!sheet) return;
+    var t = $("ruleEditTitle");
+    if (t) t.textContent = "修改采样率";
+    var p = $("ruleEditPkg");
+    if (p) p.textContent = (appLabel(pkg) ? appLabel(pkg) + " · " : "") + pkg;
+
+    var grp = $("ruleEditRates");
+    if (grp) {
+      grp.textContent = "";
+      var opts = [120, 180, 240, 300, 360];
+      for (var i = 0; i < opts.length; i++) {
+        (function (v) {
+          var b = document.createElement("button");
+          b.type = "button";
+          b.className = "chip-btn" + (v === RULE_EDIT.rate ? " active" : "");
+          b.textContent = v + "Hz";
+          b.addEventListener("click", function () {
+            RULE_EDIT.rate = v;
+            var all = grp.querySelectorAll(".chip-btn");
+            for (var k = 0; k < all.length; k++) all[k].classList.toggle("active", all[k] === b);
+          });
+          grp.appendChild(b);
+        })(opts[i]);
+      }
+    }
+
+    layer.classList.remove("is-open");
+    sheet.classList.remove("is-in", "is-out");
+    layer.hidden = false;
+    if (typeof syncScrollLock === "function") syncScrollLock();
+    var started = false;
+    function anim2() {
+      if (started) return;
+      started = true;
+      layer.classList.add("is-open");
+      sheet.classList.add("is-in");
+    }
+    requestAnimationFrame(function () { requestAnimationFrame(anim2); });
+    setTimeout(anim2, 32);
+  }
+
+  function closeRuleEdit() {
+    var layer = $("ruleEditSheet");
+    if (!layer || layer.hidden) return;
+    var sheet = layer.querySelector(".mx-sheet");
+    if (sheet) {
+      sheet.classList.remove("is-in");
+      sheet.classList.add("is-out");
+    }
+    layer.classList.remove("is-open");
+    setTimeout(function () {
+      layer.hidden = true;
+      if (sheet) sheet.classList.remove("is-out");
+      if (typeof syncScrollLock === "function") syncScrollLock();
+    }, 240);
+  }
+
   setInterval(function () {
     if (!document.hidden) loadStatus(false);
   }, POLL_MS);

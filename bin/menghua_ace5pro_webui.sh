@@ -527,7 +527,8 @@ EOF
     echo "EFF_SETPOINT=$eff_sp"
     echo "EFF_PPS_SETPOINT=$eff_pps_sp"
     echo "EFF_FV_TARGET=$eff_fv"
-    echo "EFF_SHUTDOWN_VOLTAGE=$SHUTDOWN_VOLTAGE"
+    echo "EFF_SHUTDOWN_VOLTAGE=${GAUGE_SHUTDOWN_VOLTAGE:-2800}"
+echo "EFF_GAUGE_TERM_VOLTAGE=${GAUGE_TERM_VOLTAGE:-2800}"
     echo "EFF_SHUTDOWN_ENABLE=$SHUTDOWN_ENABLE"
     echo "FULL_HOOK=$hook_full"
     echo "LADDER_HOOK=$hook_ladder"
@@ -597,12 +598,13 @@ EOF
     echo "CFG_FAILSAFE=$FAILSAFE"
     echo "CFG_FAILSAFE_HOLD_TICKS=$FAILSAFE_HOLD_TICKS"
     echo "CFG_FAILSAFE_RECOVER_MV=$FAILSAFE_RECOVER_MV"
-    echo "CFG_FV_TARGET=$FV_TARGET"
     echo "CFG_MAX_REENGAGE=$MAX_REENGAGE"
     echo "CFG_FULL_HOOK_MAX_TEMP=$FULL_HOOK_MAX_TEMP"
     echo "CFG_LADDER_MV_MARGIN=$LADDER_MV_MARGIN"
     echo "CFG_SHUTDOWN_ENABLE=$SHUTDOWN_ENABLE"
-    echo "CFG_SHUTDOWN_VOLTAGE=$SHUTDOWN_VOLTAGE"
+    echo "CFG_SHUTDOWN_VOLTAGE=${GAUGE_SHUTDOWN_VOLTAGE:-2800}"
+    echo "CFG_GAUGE_SHUTDOWN_VOLTAGE=${GAUGE_SHUTDOWN_VOLTAGE:-2800}"
+    echo "CFG_GAUGE_TERM_VOLTAGE=${GAUGE_TERM_VOLTAGE:-2800}"
     echo "CFG_LOW_BATT_HOLD_ENABLE=$LOW_BATT_HOLD_ENABLE"
     # 运行态：守护是否真在跑（pid 存活且 cmdline 指向本模块，避免重启后 pid 复用误判）
     if [ -r "$LOGDIR/.low_batt.pid" ]; then
@@ -618,6 +620,11 @@ EOF
     echo "LOW_BATT_PID=${low_batt_pid:-0}"
     echo "CFG_TOUCH_ENABLE=$TOUCH_ENABLE"
     echo "CFG_TOUCH_RATE=$TOUCH_RATE"
+    echo "CFG_TOUCH_AUTO_SWITCH=$TOUCH_AUTO_SWITCH"
+    echo "CFG_TOUCH_RATE_GLOBAL=$TOUCH_RATE_GLOBAL"
+    echo "CFG_BRIGHT_SCREEN_CAP_ENABLE=$BRIGHT_SCREEN_CAP_ENABLE"
+    echo "CFG_BRIGHT_SCREEN_CAP_MAX=$BRIGHT_SCREEN_CAP_MAX"
+    echo "CFG_SCREEN_OFF_CAP_MAX=$SCREEN_OFF_CAP_MAX"
     echo "TOUCH_AVAILABLE=$touch_avail"
     echo "TOUCH_ENABLED=$touch_en"
     echo "TOUCH_RATE=$touch_rate"
@@ -830,7 +837,7 @@ cmd_set_conf() {
 
     conf_parse_file "$CONF"
     local old_ufcs=$UFCS_ENABLE old_vooc=$VOOC_ENABLE old_pps=$PPS_ENABLE old_pps55=$PPS_55W_ENABLE
-    local old_shutdown_en=$SHUTDOWN_ENABLE old_shutdown_v=$SHUTDOWN_VOLTAGE
+    local old_shutdown_en=$SHUTDOWN_ENABLE old_shutdown_v=${GAUGE_SHUTDOWN_VOLTAGE:-2800} old_shutdown_t=${GAUGE_TERM_VOLTAGE:-2800}
     local old_low_batt=$LOW_BATT_HOLD_ENABLE
     local old_touch_en=$TOUCH_ENABLE old_touch_rate=$TOUCH_RATE
     local old_media=$MEDIA_VOLUME_STEPS
@@ -916,8 +923,8 @@ cmd_set_conf() {
     fi
 
     # 关机电压与充电接管/高温状态无关，保存后立即生效；运行中的 menghua_ace5pro_power_policy.sh 也会热重载同值。
-    if [ "$SHUTDOWN_ENABLE" != "$old_shutdown_en" ] || [ "$SHUTDOWN_VOLTAGE" != "$old_shutdown_v" ]; then
-        sync_shutdown_voltage "$SHUTDOWN_ENABLE" "$SHUTDOWN_VOLTAGE" || true
+    if [ "$SHUTDOWN_ENABLE" != "$old_shutdown_en" ] || [ "${GAUGE_SHUTDOWN_VOLTAGE:-2800}" != "$old_shutdown_v" ] || [ "${GAUGE_TERM_VOLTAGE:-2800}" != "$old_shutdown_t" ]; then
+        sync_shutdown_voltage "$SHUTDOWN_ENABLE" "${GAUGE_SHUTDOWN_VOLTAGE:-2800}" "${GAUGE_TERM_VOLTAGE:-2800}" || true
     fi
 
     # 2% 防省电：关闭时立即恢复真实电量，避免残留伪装
@@ -954,7 +961,7 @@ cmd_reset_conf() {
         vol_changed=1
         sync_media_volume_prop "$MODDIR/system.prop" >/dev/null 2>&1 || true
     fi
-    sync_shutdown_voltage "$SHUTDOWN_ENABLE" "$SHUTDOWN_VOLTAGE" || true
+    sync_shutdown_voltage "$SHUTDOWN_ENABLE" "${GAUGE_SHUTDOWN_VOLTAGE:-2800}" "${GAUGE_TERM_VOLTAGE:-2800}" || true
     [ -f "$MODDIR/bin/menghua_ace5pro_touch_policy.sh" ] && sh "$MODDIR/bin/menghua_ace5pro_touch_policy.sh" --once >/dev/null 2>&1 || true
     find_module_pids "$MODDIR"
     [ "$ZW_PID" != "0" ] && read_log_phase_flags
@@ -984,7 +991,7 @@ stop_services_only() {
     [ -f "$MODDIR/bin/menghua_ace5pro_touch_policy.sh" ] && sh "$MODDIR/bin/menghua_ace5pro_touch_policy.sh" --restore >/dev/null 2>&1 || true
     clear_all_forces
     plc_force_buck_clear || true
-    sync_shutdown_voltage 0 3100 || true
+    sync_shutdown_voltage 0 3100 3100 || true; 
 }
 
 cmd_stop_and_clear() {
@@ -1267,6 +1274,208 @@ cmd_export() {
     fi
 }
 
+cmd_touch_rules() {
+    local act=$1 rules="$MODDIR/touch_rules.conf" k v pkg rate n=0
+    case "$act" in
+        list)
+            printf 'RESULT=ok\n'
+            if [ -f "$rules" ]; then
+                while IFS='=' read -r k v || [ -n "$k" ]; do
+                    k=${k%%#*}
+                    v=${v%%#*}
+                    k=${k#"${k%%[![:space:]]*}"}; k=${k%"${k##*[![:space:]]}"}
+                    v=${v#"${v%%[![:space:]]*}"}; v=${v%"${v##*[![:space:]]}"}
+                    [ -n "$k" ] || continue
+                    case "$v" in ''|*[!0-9]*) continue ;; esac
+                    n=$((n + 1))
+                    printf 'RULE_%s_PKG=%s\nRULE_%s_RATE=%s\n' "$n" "$k" "$n" "$v"
+                done < "$rules"
+            fi
+            printf 'RULE_COUNT=%s\n' "$n"
+            ;;
+        add)
+            pkg=$2
+            rate=$3
+            case "$pkg" in ''|*[!A-Za-z0-9_.]*) printf 'RESULT=err\nCODE=bad_pkg\n'; return 1 ;; esac
+            case "$rate" in ''|*[!0-9]*) printf 'RESULT=err\nCODE=bad_rate\n'; return 1 ;; esac
+            [ "$rate" -lt 60 ] && rate=60
+            [ "$rate" -gt 1000 ] && rate=1000
+            # 先删同名再追加，保证唯一
+            if [ -f "$rules" ]; then
+                grep -v "^${pkg}=" "$rules" > "$rules.tmp" 2>/dev/null
+                mv -f "$rules.tmp" "$rules" 2>/dev/null
+            fi
+            printf '%s=%s\n' "$pkg" "$rate" >> "$rules"
+            printf 'RESULT=ok\n'
+            ;;
+        del)
+            pkg=$2
+            case "$pkg" in ''|*[!A-Za-z0-9_.]*) printf 'RESULT=err\nCODE=bad_pkg\n'; return 1 ;; esac
+            if [ -f "$rules" ]; then
+                grep -v "^${pkg}=" "$rules" > "$rules.tmp" 2>/dev/null
+                mv -f "$rules.tmp" "$rules" 2>/dev/null
+            fi
+            printf 'RESULT=ok\n'
+            ;;
+        clear)
+            : > "$rules" 2>/dev/null
+            printf 'RESULT=ok\n'
+            ;;
+        fg)
+            # 当前前台应用，供 WebUI 一键添加
+            local f
+            f=$(dumpsys activity activities 2>/dev/null \
+                | grep -m1 -E 'ResumedActivity' 2>/dev/null \
+                | awk '{for(i=1;i<=NF;i++){ if ($i ~ /^[A-Za-z0-9_.]+\/[A-Za-z0-9_.$]+$/){ sub(/\/.*/,"",$i); print $i; exit } }}')
+            printf 'RESULT=ok\nFG_PKG=%s\n' "${f:-}"
+            ;;
+        *)
+            printf 'RESULT=err\nCODE=unknown_action\n'; return 1
+            ;;
+    esac
+    return 0
+}
+
+
+# ---------------------------------------------------------------- 会话摘要列表
+# 给诊断页的「充电会话」列表用：每个会话给出起止 SOC、时长、峰值功率/温度、
+# 结束原因，外加一段降采样的 SOC 序列（供前端画迷你折线）。
+# CSV 表头：epoch,soc,vbat_mv,ibat_ma,temp01,vbus_mv,chgtype,target_ma,note
+# 首行 soc=init 表示会话开始，统计时跳过。
+cmd_csv_sessions() {
+    local limit=${1:-10} i=0 f
+    printf 'RESULT=ok\n'
+    for f in $(ls -t "$LOGDIR"/menghua_ace5pro-run-*.csv 2>/dev/null | head -n "$limit"); do
+        i=$((i + 1))
+        awk -F, -v idx="$i" -v fn="${f##*/}" '
+            NR == 1 { next }
+            $2 == "init" || $2 == "" { next }
+            {
+                soc = $2 + 0
+                ep  = $1 + 0
+                vb  = $3 + 0
+                ib  = $4 + 0
+                tp  = $5 + 0
+                if (n == 0) { soc0 = soc; ep0 = ep }
+                soc1 = soc; ep1 = ep
+                n++
+                # 功率 = 电压(V) * 电流(A)，毫瓦 -> 瓦
+                pw = (vb / 1000.0) * (ib / 1000.0)
+                if (pw < 0) pw = -pw
+                if (pw > pwmax) pwmax = pw
+                if (tp > tpmax) tpmax = tp
+                if ($9 != "") note = $9
+                # 最多收 24 个采样点，等距抽
+                if (n % 1 == 0) { s[n] = soc }
+            }
+            END {
+                if (n == 0) {
+                    printf "SESSION_%d_FILE=%s\n", idx, fn
+                    printf "SESSION_%d_EMPTY=1\n", idx
+                    next
+                }
+                dur = ep1 - ep0
+                if (dur < 0) dur = 0
+                d = soc1 - soc0
+                printf "SESSION_%d_FILE=%s\n",     idx, fn
+                printf "SESSION_%d_START=%d\n",    idx, soc0
+                printf "SESSION_%d_END=%d\n",      idx, soc1
+                printf "SESSION_%d_DELTA=%d\n",    idx, d
+                printf "SESSION_%d_DUR=%d\n",      idx, dur
+                printf "SESSION_%d_EPOCH=%d\n",    idx, ep1
+                printf "SESSION_%d_PEAK_W=%.1f\n", idx, pwmax
+                printf "SESSION_%d_PEAK_T=%.1f\n", idx, tpmax / 10.0
+                printf "SESSION_%d_POINTS=%d\n",   idx, n
+                printf "SESSION_%d_NOTE=%s\n",     idx, note
+                # 降采样到 24 点
+                step = int(n / 24)
+                if (step < 1) step = 1
+                out = ""
+                c = 0
+                for (k = 1; k <= n; k += step) {
+                    out = (out == "") ? s[k] : (out " " s[k])
+                    c++
+                    if (c >= 24) break
+                }
+                printf "SESSION_%d_SPARK=%s\n", idx, out
+            }
+        ' "$f" 2>/dev/null
+    done
+    printf 'SESSION_COUNT=%d\n' "$i"
+    return 0
+}
+
+# 列出本机应用（供「选择本机应用」用）
+# 说明：Android 上没有 aapt，dumpsys/pm dump 也只给资源 ID，
+# app_process 起 Context 在 Android 14+ 会返回 no_context，
+# 因此 shell 侧拿不到应用中文名（ColorOSTouch 等同类模块同样如此）。
+# 这里的做法与它们一致：只返回包名，名称由 app_names.conf 维护（可自动/手动写入）。
+# 用法：touch_apps [关键词] [条数上限]
+cmd_touch_rules_apps() {
+    local kw="$1" limit="${2:-80}" i=0 pkg names="$MODDIR/app_names.conf"
+    case "$limit" in ''|*[!0-9]*) limit=80 ;; esac
+    [ "$limit" -gt 200 ] && limit=200
+    printf 'RESULT=ok\n'
+    if [ -z "$kw" ]; then
+        for pkg in $(pm list packages -3 2>/dev/null | sed 's/^package://' | sort); do
+            [ -n "$pkg" ] || continue
+            i=$((i + 1))
+            printf 'APP_%d=%s\n' "$i" "$pkg"
+            [ "$i" -ge "$limit" ] && break
+        done
+    else
+        for pkg in $(pm list packages 2>/dev/null | sed 's/^package://' | sort); do
+            [ -n "$pkg" ] || continue
+            case "$pkg" in
+                *"$kw"*) ;;
+                *) continue ;;
+            esac
+            i=$((i + 1))
+            printf 'APP_%d=%s\n' "$i" "$pkg"
+            [ "$i" -ge "$limit" ] && break
+        done
+    fi
+    printf 'APP_COUNT=%d\nKW=%s\n' "$i" "$kw"
+    return 0
+}
+
+# 应用名映射：names 列出 / setname 写入
+cmd_touch_names() {
+    local act="$1" pkg="$2" name="$3" f="$MODDIR/app_names.conf" k v n=0
+    case "$act" in
+        list)
+            printf 'RESULT=ok\n'
+            if [ -f "$f" ]; then
+                while IFS='=' read -r k v || [ -n "$k" ]; do
+                    k=${k%%#*}; v=${v%%#*}
+                    k=$(printf '%s' "$k" | tr -d ' \t\r')
+                    v=$(printf '%s' "$v" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+                    [ -n "$k" ] || continue
+                    n=$((n + 1))
+                    printf 'NAME_%d_PKG=%s\nNAME_%d_VAL=%s\n' "$n" "$k" "$n" "$v"
+                done < "$f"
+            fi
+            printf 'NAME_COUNT=%d\n' "$n"
+            ;;
+        setname)
+            case "$pkg" in ''|*[!A-Za-z0-9_.]*) printf 'RESULT=err\nCODE=bad_pkg\n'; return 1 ;; esac
+            [ -n "$name" ] || { printf 'RESULT=err\nCODE=empty_name\n'; return 1; }
+            # 名称里不允许 = 和换行
+            name=$(printf '%s' "$name" | tr -d '\n' | tr '=' '/')
+            touch "$f" 2>/dev/null
+            grep -v "^${pkg}=" "$f" > "$f.tmp" 2>/dev/null; mv -f "$f.tmp" "$f" 2>/dev/null
+            printf '%s=%s\n' "$pkg" "$name" >> "$f"
+            printf 'RESULT=ok\n'
+            ;;
+        delname)
+            case "$pkg" in ''|*[!A-Za-z0-9_.]*) printf 'RESULT=err\nCODE=bad_pkg\n'; return 1 ;; esac
+            [ -f "$f" ] && { grep -v "^${pkg}=" "$f" > "$f.tmp" 2>/dev/null; mv -f "$f.tmp" "$f" 2>/dev/null; }
+            printf 'RESULT=ok\n'
+            ;;
+        *) printf 'RESULT=err\nCODE=bad_action\n'; return 1 ;;
+    esac
+}
+
 sub=$1
 [ $# -gt 0 ] && shift
 case "$sub" in
@@ -1279,8 +1488,12 @@ case "$sub" in
     clear_forces)    cmd_clear_forces ;;
     restart_service) cmd_restart_service ;;
     set_hook)        cmd_set_hook "$1" "$2" ;;
+    touch_rules)     cmd_touch_rules "$@" ;;
+    touch_apps)      cmd_touch_rules_apps "$1" "$2" ;;
+    touch_names)     cmd_touch_names "$1" "$2" "$3" ;;
     logs)            cmd_logs "$1" ;;
     csv_read)        cmd_csv_read "$1" ;;
+    csv_sessions)    cmd_csv_sessions "$1" ;;
     csv_delete)      cmd_csv_delete "$1" ;;
     export)          cmd_export "$1" "$2" ;;
     *)

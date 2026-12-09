@@ -863,11 +863,14 @@ html, body {
 .field {
   display: flex;
   flex-direction: column;
+  justify-content: flex-end;   /* 同一行内 input 底部对齐：文字长短不同也不会错位 */
   gap: 5px;
+  height: 100%;
 }
 .field span {
   font-size: 11.5px;
   color: var(--mx-text-sec);
+  line-height: 1.35;
 }
 .field input {
   width: 100%;
@@ -1309,14 +1312,14 @@ body.modal-open {
 
 /* MIUIX CSV Detail Modal */
 .csv-modal-backdrop {
-  padding: 12px;
+  padding: 52px 12px;
   z-index: 72;
   overscroll-behavior: contain;
 }
 .csv-modal-sheet {
   width: 100%;
   max-width: 520px;
-  max-height: calc(100dvh - 24px);
+  max-height: calc(100dvh - 104px);
   overflow-y: auto;
   padding: 18px 16px 16px;
   border: 1px solid var(--mx-border);
@@ -1932,4 +1935,322 @@ body.modal-open {
   font-size: 11px;
   line-height: 1.6;
   color: var(--mx-text-muted);
+}
+
+/* ---- 触控规则（按应用切换）---- */
+.touch-rules-block {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line, rgba(0, 0, 0, .07));
+  transition: opacity .18s ease;
+}
+
+.touch-rules-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 10px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.touch-rule-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--surface-2, rgba(0, 0, 0, .035));
+}
+
+.touch-rule-pkg {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--text-sec);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.touch-rule-rate {
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent, #3482ff);
+  background: var(--accent-weak, rgba(52, 130, 255, .12));
+  border-radius: 6px;
+  padding: 2px 7px;
+}
+
+.touch-rule-del {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-ter, #8a8a8e);
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+  transition: background .15s ease, color .15s ease;
+}
+
+.touch-rule-del:hover,
+.touch-rule-del:active {
+  background: rgba(255, 70, 70, .14);
+  color: #ff4646;
+}
+
+.touch-rules-add {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.touch-rules-add > input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line, rgba(0, 0, 0, .1));
+  background: var(--surface, #fff);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.touch-rules-add > input:focus {
+  outline: none;
+  border-color: var(--accent, #3482ff);
+}
+
+.touch-rules-btns {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* 亮屏策略：开关放在 form-grid 里时对齐右侧 */
+.field-switch {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.field-switch > span {
+  flex: 1 1 auto;
+}
+
+/* ---- 按应用切换：折叠面板 ---- */
+.touch-auto-fold {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line, rgba(0, 0, 0, .07));
+}
+
+.touch-auto-sum {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  list-style: none;
+  padding: 2px 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.touch-auto-sum::-webkit-details-marker {
+  display: none;
+}
+
+.touch-auto-sum-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.touch-auto-sum-text > b {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.touch-auto-sum-text > small {
+  font-size: 12px;
+  color: var(--text-ter, #8a8a8e);
+  line-height: 1.45;
+}
+
+.touch-auto-state {
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 6px;
+  padding: 3px 8px;
+  white-space: nowrap;
+}
+
+.touch-auto-state.off {
+  color: var(--text-ter, #8a8a8e);
+  background: var(--surface-2, rgba(0, 0, 0, .05));
+}
+
+.touch-auto-state.on {
+  color: var(--accent, #3482ff);
+  background: var(--accent-weak, rgba(52, 130, 255, .12));
+}
+
+.touch-auto-fold[open] > .touch-auto-sum .accordion-chev {
+  transform: rotate(180deg);
+}
+
+.touch-auto-body {
+  padding-top: 12px;
+}
+
+.touch-auto-body > .miuix-row {
+  border-top: 0;
+  padding-top: 0;
+}
+
+/* ---- 亮屏限流区块 ---- */
+.bright-cap-block {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line, rgba(0, 0, 0, .07));
+  transition: opacity .18s ease;
+}
+
+.bright-cap-block .touch-custom-row {
+  margin-top: 8px;
+}
+
+/* ---- 亮屏限流预设档（值 + 场景说明两行）---- */
+.bright-preset-group {
+  margin-top: 8px;
+}
+
+.bright-preset-group .chip-btn.bright-preset {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 7px 6px;
+  line-height: 1.2;
+}
+
+.bright-preset-group .chip-btn.bright-preset > b {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.bright-preset-group .chip-btn.bright-preset > small {
+  font-size: 10.5px;
+  opacity: .72;
+  white-space: nowrap;
+}
+
+/* Material 覆盖 */
+html[data-ui-style="material"] .bright-preset-group .chip-btn.bright-preset {
+  border-radius: 12px;
+  padding: 8px 6px;
+}
+
+/* 4 档预设：两行两列 */
+.bright-preset-group {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.bright-preset-group .chip-btn.bright-preset {
+  height: auto;
+  min-height: 46px;
+}
+
+/* 充电卡片里跨两列的补充项（亮屏上限） */
+.tele-item.tele-wide {
+  grid-column: span 2;
+}
+
+/* 兜底：任何带 hidden 的元素都不显示（覆盖 display:flex） */
+[hidden] {
+  display: none !important;
+}
+
+/* 左滑容器：限制横向溢出，别把页面撑开 */
+
+/* ---- 应用选择器 ---- */
+.app-picker-search {
+  padding: 0 0 10px;
+}
+
+.app-picker-search input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 11px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--mx-border);
+  background: var(--mx-surface-2);
+  color: var(--mx-text);
+  font-size: 14px;
+  outline: none;
+}
+
+.app-picker-search input:focus {
+  border-color: var(--mx-primary);
+}
+
+.app-picker-list {
+  max-height: 52vh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.app-picker-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+  border-radius: 11px;
+  cursor: pointer;
+}
+
+.app-picker-item:active {
+  background: var(--mx-surface-2);
+}
+
+.app-picker-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--mx-text);
+  flex: 0 0 auto;
+}
+
+.app-picker-pkg {
+  font-size: 11.5px;
+  color: var(--mx-text-sec);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1 1 auto;
+  text-align: right;
+}
+
+/* 规则行可点击 */
+.touch-rule-row { cursor: pointer; }
+
+.app-picker-sys {
+  flex: 0 0 auto;
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--mx-surface-2);
+  color: var(--mx-text-sec);
+  border: 1px solid var(--mx-border);
+  margin-left: 2px;
 }

@@ -464,15 +464,29 @@ shutdown_volt_write_node() {
     return 0
 }
 
-# 应用关机电压：$1=SHUTDOWN_ENABLE(0/1) $2=SHUTDOWN_VOLTAGE(mV)
+# 关机/截止电压节点分成两组，语义不同（参照 scene 的解容面板）：
+#   GAUGE_SHUTDOWN_VOLTAGE / TARGET_SHUTDOWN_VOLTAGE  -> 软件关机电压
+#   GAUGE_TERM_VOLTAGE     / TARGET_TERM_VOLTAGE      -> 电量计截止电压
+# 两者「一般相同，可独立设置」；关机或进超级省电可能取决于电量计截止电压。
+# 类型均为 Max：有效值 = max(所有 voter)，用 DEBUG_FORCE_CLIENT 注入目标值。
+shutdown_nodes_gauge="GAUGE_SHUTDOWN_VOLTAGE GAUGE_TERM_VOLTAGE"
+shutdown_nodes_target="TARGET_SHUTDOWN_VOLTAGE TARGET_TERM_VOLTAGE"
+
+# 应用关机/截止电压：$1=SHUTDOWN_ENABLE(0/1) $2=关机电压(mV) $3=电量计截止电压(mV，缺省同 $2)
 sync_shutdown_voltage() {
-    local en=${1:-0} val=${2:-2800} node
+    local en=${1:-0} sval=${2:-2800} tval=${3:-$2} node v
     [ "$DRY_RUN" = "1" ] && return 0
+    [ -n "$tval" ] || tval=$sval
+
     for node in $shutdown_volt_nodes; do
+        case "$node" in
+            GAUGE_SHUTDOWN_VOLTAGE|TARGET_SHUTDOWN_VOLTAGE) v=$sval ;;
+            GAUGE_TERM_VOLTAGE|TARGET_TERM_VOLTAGE)         v=$tval ;;
+            *)                                              v=$sval ;;
+        esac
         if [ "$en" = "1" ]; then
-            shutdown_volt_write_node "$node" "$val" || true
+            shutdown_volt_write_node "$node" "$v" || true
         else
-            # 关闭：先清 force_active，再清 force_val，完整恢复原厂投票
             [ -e "$VOT/$node/force_active" ] && [ -e "$VOT/$node/force_val" ] || continue
             chmod 0644 "$VOT/$node/force_active" "$VOT/$node/force_val" 2>/dev/null
             echo 0 > "$VOT/$node/force_active" 2>/dev/null
@@ -774,6 +788,12 @@ conf_set_defaults() {
     PPS_55W_ENABLE=1
     CAP_MAX=13700
     PPS_CAP_MAX=5000
+    # 亮屏快充：接管 WIRED_FCC（电池侧总闸），突破原厂亮屏 1500~2000mA 的限制。
+    # 亮屏用 BRIGHT_SCREEN_CAP_MAX，息屏用 SCREEN_OFF_CAP_MAX；
+    # 后者 >= 13700 表示不限制，直接交还原厂按充电头协商跑。默认关闭。
+    BRIGHT_SCREEN_CAP_ENABLE=0
+    BRIGHT_SCREEN_CAP_MAX=8000
+    SCREEN_OFF_CAP_MAX=13700
     SOC_CV_ONLY=85
     VBAT_CV_ONLY=4560
     SETPOINT=4560
@@ -808,9 +828,15 @@ conf_set_defaults() {
     GAUGE_RATE=1000
     VOTABLE_DIV=${DEFAULT_VOTABLE_DIV:-1}
     SHUTDOWN_ENABLE=1
-    SHUTDOWN_VOLTAGE=2800
+    # 解容：关机电压与电量计截止电压分开设置（一般相同）
+    GAUGE_SHUTDOWN_VOLTAGE=2800
+    GAUGE_TERM_VOLTAGE=2800
     TOUCH_ENABLE=1
     TOUCH_RATE=360
+    # 按应用切换：0 = 关闭（沿用 TOUCH_RATE 固定档）；1 = 按 touch_rules.conf 匹配前台应用。
+    # TOUCH_RATE_GLOBAL 为未命中规则时的兜底档；留空时回落 TOUCH_RATE。
+    TOUCH_AUTO_SWITCH=0
+    TOUCH_RATE_GLOBAL=""
     MEDIA_VOLUME_STEPS=30
     ZRAM_ENABLE=0
     ZRAM_ALGO=zstd
@@ -824,7 +850,7 @@ conf_set_var() {
     _conf_err_code=""
     _conf_err_detail=""
     case "$k" in
-        UFCS_ENABLE|VOOC_ENABLE|PPS_ENABLE|PPS_55W_ENABLE|FULL_HOOK_ENABLE|LADDER_HOOK_ENABLE|SHUTDOWN_ENABLE|TOUCH_ENABLE|ZRAM_ENABLE|LOW_BATT_HOLD_ENABLE)
+        UFCS_ENABLE|VOOC_ENABLE|PPS_ENABLE|PPS_55W_ENABLE|FULL_HOOK_ENABLE|LADDER_HOOK_ENABLE|SHUTDOWN_ENABLE|TOUCH_ENABLE|TOUCH_AUTO_SWITCH|BRIGHT_SCREEN_CAP_ENABLE|ZRAM_ENABLE|LOW_BATT_HOLD_ENABLE)
             case "$v" in
                 0) eval "$k=0"; return 0 ;;
                 1) eval "$k=1"; return 0 ;;
@@ -839,7 +865,7 @@ conf_set_var() {
             eval "$k=\$v"
             return 0
             ;;
-        THERMAL_TARGET|DERATE_FLOOR_MA|SHELL_TEMP_INJECT_VAL|ENGAGE_MAX_TEMP|ENGAGE_RESUME_TEMP|CAP_MAX|PPS_CAP_MAX|SOC_CV_ONLY|VBAT_CV_ONLY|SETPOINT|PPS_SETPOINT|VOLT_MAX|WARN_ZONE|STOP_ZONE|HARD_RED|FAILSAFE|FAILSAFE_HOLD_TICKS|FAILSAFE_RECOVER_MV|FV_TARGET|FULL_HOOK_MAX_TEMP|LADDER_MV_MARGIN|TIMER_RESET_INTERVAL|TIMER_RESET_SOC|TIMER_RESET_MAX|TIMER_RESET_PULSE_MS|TIMER_RESET_VBAT_MARGIN|MAX_REENGAGE|KP|KI|KD|TERM_CURR|TERM_SOC|RAMP_COARSE_MA|RAMP_COARSE_BELOW_PCT|TERM_COUNT|GAUGE_RATE|VOTABLE_DIV|SHUTDOWN_VOLTAGE|TOUCH_RATE|MEDIA_VOLUME_STEPS|ZRAM_SIZE_MB)
+        THERMAL_TARGET|DERATE_FLOOR_MA|SHELL_TEMP_INJECT_VAL|ENGAGE_MAX_TEMP|ENGAGE_RESUME_TEMP|CAP_MAX|PPS_CAP_MAX|SOC_CV_ONLY|VBAT_CV_ONLY|SETPOINT|PPS_SETPOINT|VOLT_MAX|WARN_ZONE|STOP_ZONE|HARD_RED|FAILSAFE|FAILSAFE_HOLD_TICKS|FAILSAFE_RECOVER_MV|FV_TARGET|FULL_HOOK_MAX_TEMP|LADDER_MV_MARGIN|TIMER_RESET_INTERVAL|TIMER_RESET_SOC|TIMER_RESET_MAX|TIMER_RESET_PULSE_MS|TIMER_RESET_VBAT_MARGIN|MAX_REENGAGE|KP|KI|KD|TERM_CURR|TERM_SOC|RAMP_COARSE_MA|RAMP_COARSE_BELOW_PCT|TERM_COUNT|GAUGE_RATE|VOTABLE_DIV|SHUTDOWN_VOLTAGE|GAUGE_SHUTDOWN_VOLTAGE|GAUGE_TERM_VOLTAGE|TOUCH_RATE|TOUCH_RATE_GLOBAL|BRIGHT_SCREEN_CAP_MAX|SCREEN_OFF_CAP_MAX|MEDIA_VOLUME_STEPS|ZRAM_SIZE_MB)
             is_num "$v" || { _conf_err_code=invalid_value; _conf_err_detail=$k; return 1; }
             eval "$k=$v"
             return 0
@@ -880,6 +906,10 @@ conf_parse_file() {
 
     if [ "$CAP_MAX" -lt 500 ] || [ "$CAP_MAX" -gt 13700 ]; then CAP_MAX=13700; fi
     if [ "$PPS_CAP_MAX" -lt 500 ] || [ "$PPS_CAP_MAX" -gt 5000 ]; then PPS_CAP_MAX=5000; fi
+    case "$BRIGHT_SCREEN_CAP_ENABLE" in 0|1) ;; *) BRIGHT_SCREEN_CAP_ENABLE=0 ;; esac
+    if [ "$BRIGHT_SCREEN_CAP_MAX" -lt 500 ] || [ "$BRIGHT_SCREEN_CAP_MAX" -gt 13700 ]; then
+        BRIGHT_SCREEN_CAP_MAX=4500
+    fi
     case "$PPS_55W_ENABLE" in 0|1) ;; *) PPS_55W_ENABLE=1 ;; esac
     if [ "$SOC_CV_ONLY" -gt 100 ]; then SOC_CV_ONLY=85; fi
     if [ "$VBAT_CV_ONLY" -lt 4000 ] || [ "$VBAT_CV_ONLY" -gt 4600 ]; then VBAT_CV_ONLY=4560; fi
@@ -925,9 +955,34 @@ conf_parse_file() {
     if [ "$TERM_SOC" -lt 90 ] || [ "$TERM_SOC" -gt 100 ]; then TERM_SOC=100; fi
 
     case "$SHUTDOWN_ENABLE" in 0|1) ;; *) SHUTDOWN_ENABLE=1 ;; esac
-    if [ "$SHUTDOWN_VOLTAGE" -lt 2500 ] || [ "$SHUTDOWN_VOLTAGE" -gt 3000 ]; then SHUTDOWN_VOLTAGE=2800; fi
+    # 旧配置只有 SHUTDOWN_VOLTAGE：迁移到两个新键（都未显式设置时继承）
+    if [ -n "$SHUTDOWN_VOLTAGE" ]; then
+        is_num "$SHUTDOWN_VOLTAGE" || SHUTDOWN_VOLTAGE=2800
+        : "${GAUGE_SHUTDOWN_VOLTAGE:=$SHUTDOWN_VOLTAGE}"
+        : "${GAUGE_TERM_VOLTAGE:=$SHUTDOWN_VOLTAGE}"
+    fi
+    if ! is_num "$GAUGE_SHUTDOWN_VOLTAGE" || [ "$GAUGE_SHUTDOWN_VOLTAGE" -lt 2500 ] || [ "$GAUGE_SHUTDOWN_VOLTAGE" -gt 3100 ]; then
+        GAUGE_SHUTDOWN_VOLTAGE=2800
+    fi
+    if ! is_num "$GAUGE_TERM_VOLTAGE" || [ "$GAUGE_TERM_VOLTAGE" -lt 2500 ] || [ "$GAUGE_TERM_VOLTAGE" -gt 3100 ]; then
+        GAUGE_TERM_VOLTAGE=$GAUGE_SHUTDOWN_VOLTAGE
+    fi
+
     case "$TOUCH_ENABLE" in 0|1) ;; *) TOUCH_ENABLE=1 ;; esac
     if ! is_num "$TOUCH_RATE" || [ "$TOUCH_RATE" -lt 60 ] || [ "$TOUCH_RATE" -gt 1000 ]; then TOUCH_RATE=360; fi
+    case "$TOUCH_AUTO_SWITCH" in 0|1) ;; *) TOUCH_AUTO_SWITCH=0 ;; esac
+    # TOUCH_RATE_GLOBAL 留空或非法时回落 TOUCH_RATE，保证旧配置行为不变
+    if ! is_num "$TOUCH_RATE_GLOBAL" || [ "$TOUCH_RATE_GLOBAL" -lt 60 ] || [ "$TOUCH_RATE_GLOBAL" -gt 1000 ]; then
+        TOUCH_RATE_GLOBAL=$TOUCH_RATE
+    fi
+    case "$BRIGHT_SCREEN_CAP_ENABLE" in 0|1) ;; *) BRIGHT_SCREEN_CAP_ENABLE=0 ;; esac
+    # 500 起（低于原厂亮屏档也没意义），上限放到 13700 让用户可自由覆盖
+    if ! is_num "$BRIGHT_SCREEN_CAP_MAX" || [ "$BRIGHT_SCREEN_CAP_MAX" -lt 500 ] || [ "$BRIGHT_SCREEN_CAP_MAX" -gt 13700 ]; then
+        BRIGHT_SCREEN_CAP_MAX=8000
+    fi
+    if ! is_num "$SCREEN_OFF_CAP_MAX" || [ "$SCREEN_OFF_CAP_MAX" -lt 500 ] || [ "$SCREEN_OFF_CAP_MAX" -gt 13700 ]; then
+        SCREEN_OFF_CAP_MAX=13700
+    fi
     case "$MEDIA_VOLUME_STEPS" in
         '') MEDIA_VOLUME_STEPS=30 ;;
         *)
