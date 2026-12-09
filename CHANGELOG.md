@@ -1,0 +1,95 @@
+# 更新日志
+
+本文件由 release workflow 自动提取对应版本段落，写入 GitHub Release 的说明。
+
+格式要求：每个版本用 `## V<版本号>` 开头，下一版本或文件末尾结束。
+
+---
+
+## V2.1.0
+
+`versionCode=20100`
+
+### 新增功能
+
+- **亮屏快充** —— 接管 `WIRED_FCC` 投票，解除原厂亮屏 7~9W 限流。亮屏 / 息屏电流上限分别可调（默认 8000 / 13700 mA），默认关闭；上限设为 `>=13700` 时自动清除 force 交还原厂。需要系统存在 `WIRED_FCC` 节点与 `debug.tracing.screen_state`，缺失时静默跳过、不影响充电。
+- **「2.8V 关机截止」升级为「解容」** —— 软件关机电压（`GAUGE_SHUTDOWN_VOLTAGE`）与电量计截止电压（`GAUGE_TERM_VOLTAGE`）拆成两个**独立可调**值，可只压低其中一个。原厂均 3100mV，默认 2800mV。旧配置键 `SHUTDOWN_VOLTAGE` 自动迁移为两者同值。电池卡片与「全部数据」弹层同步展示双电压。
+- **触控「按应用自动切换」** —— 可设全局档（`TOUCH_RATE_GLOBAL`），也可按应用指定采样率；前台应用命中规则时自动切换，未命中回落全局档。规则支持增删改，规则行可点击直接改采样率。
+- **新增「应用选择器」** —— 从本机已安装应用中选择（支持按应用名或包名搜索），不再需要手输包名。内置常见应用名称映射，选中时自动记录到 `app_names.conf`。
+
+### 界面
+
+- 2% 防超级省电取消折叠
+- 充电卡片新增「亮屏上限（FCC）」状态项
+- 充电会话详情弹层上下留白，不再顶到状态栏
+- Material 3 修复分段控件换行（ZRAM 6 档）与自定义输入行对齐
+
+### 修复
+
+- 表单倍率错误导致电流值保存后回落默认值
+- 触控规则命令参数下标错误导致关键词不生效
+- 应用列表超长被截断导致部分应用搜不到（改为后端关键词搜索）
+
+### 安装
+
+1. 下载下方 ZIP
+2. KernelSU / SukiSU / Magisk 管理器 → 模块 → 从本地安装
+3. 重启生效
+
+### 解锁 5A PPS / 屏幕刷新率 OC
+
+需额外刷入修改版 dtbo：[ace5pro-dtbo-tweaker](https://github.com/Menghua-ovo/ace5pro-dtbo-tweaker)（全程不需要禁用 AVB 验证）
+
+> 原机 PPS 限 3A（约 33W），解锁后 5A（约 55W）。SuperVOOC 提速靠模块 ko 的 `warm_hook`，与 dtbo 无关。
+
+---
+
+## V2.0.0
+
+`versionCode=20000`
+
+四页 WebUI 与双风格版。
+
+- WebUI 重构为四页导航（状态 / 配置 / 诊断 / 设置）
+- 状态页新增实时功率曲线（240 点 / 10 分钟）与电池卡片（实时状态 + 健康度，含「全部数据」弹层）
+- 状态页按语义重新分类为模块状态 / 电池 / 充电 / 温控
+- 新增双界面风格 `MIUIX`（默认）与 `Material 3`，各含亮暗双版本，风格与亮暗独立调节并持久化
+- 新增自定义强调色（6 色块 + 取色器 + `#RRGGBB` 输入 + 重置）
+- 新增媒体音量总阶数（15 / 30 / 50 或 5–100）与 ZRAM 内存压缩（算法自动检测 + 容量预设 / 自定义）
+- 新增 2% 防超级省电（默认关闭）
+- 安装脚本自动合并并移除独立音量模块、独立内存压缩模块与解容辅助模块
+- 集成模块管理器横幅；外链改为优先唤起本机应用
+- 诊断页移除重复的曲线预览图，改为入口按钮
+
+---
+
+## V1.1.0
+
+`versionCode=10100`
+
+MHT 品牌与触控整合版。
+
+- 仓库更名为 `ace5pro-menghua-tool`，模块 ID 改为 `menghua_ace5pro`
+- 内部脚本、配置、日志、CSV、锁文件与 WebUI 品牌 / 路径全部改为 `menghua_ace5pro_*`
+- 集成 `touch_policy`：4 个触控 XML 开机 bind mount（失败回退 overlayfs）、采样率 120 / 240 / 360Hz 与 60–1000Hz 自定义
+- 安装脚本迁移旧 `pkr110_menghuaovo` / `cvchg` 配置与历史记录，并合并 / 移除独立触控模块
+- 保留 5A PPS、4560mV 性能档、2.8V 关机、智能温控与旁路让渡
+
+---
+
+## V1.0.0
+
+`versionCode=10000`
+
+`PKR110-menghuaovo` 首个发布版。
+
+- 显示名、WebUI、README、安装提示统一为 `PKR110-menghuaovo`，模块 ID / 路径为 `pkr110_menghuaovo`
+- 实机验证 5A PPS：配套 dtbo 将 `curr_max_ma` / `pps_strategy_normal_current` 提至 `5000`、`pps_ibat_over_*` 提至 `6400`、`pps_full_normal_*_vbat` 同步 `4560/4580`
+- 默认包络 `SETPOINT=4560mV`、`PPS_SETPOINT=4550mV`、`FAILSAFE=4575mV`、`THERMAL_TARGET=50.0°C`
+- 2.8V 关机 / 终止电压改为 WebUI 明确开关，固定 `2800mV`
+- 删除壳温注入、Timer Reset 参数、旁路强制 Buck 与无关进阶项
+- WebUI 修正 `PPS_CAP_MAX` 上限为 5000，新增 5A 状态徽标与 `PPS_CAP_EFF` 显示
+
+---
+
+更早的历史（v1.24.x 及以前）见 git log。
