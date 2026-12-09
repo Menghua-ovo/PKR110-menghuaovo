@@ -3899,7 +3899,7 @@
 
     onEl("resetConfBtn", "click", function () {
       if (state.busy) return;
-      openModal("恢复默认配置", "将把 menghua_ace5pro.conf 重置为默认参数（一加 Ace 5 Pro 性能档：UFCS 4560mV / PPS 4550mV / 55W PPS 开关开启 / 2.8V 关机 / 50.0°C 温控 / 触控 360Hz / 媒体音量 30 阶 / ZRAM 关闭；55W 的硬前提是已刷入配套 DTBO；无可用 ko 时自动降级为 PPS 4480mV、PPS 封顶 3A、温控 43.0°C；触控 XML 与音量档位变更需重启生效）。确认重置？", function () {
+      openModal("恢复默认配置", "将把 menghua_ace5pro.conf 重置为默认参数（一加 Ace 5 Pro 性能档：UFCS 4560mV / PPS 4550mV / 5A PPS 开关开启 / 2.8V 关机 / 50.0°C 温控 / 触控 360Hz / 媒体音量 30 阶 / ZRAM 关闭；55W 的硬前提是已刷入配套 DTBO；无可用 ko 时自动降级为 PPS 4480mV、PPS 封顶 3A、温控 43.0°C；触控 XML 与音量档位变更需重启生效）。确认重置？", function () {
         enqueueMutation(async function () {
           setBusy(true);
           mutationGen++;
