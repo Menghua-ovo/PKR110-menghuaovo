@@ -4,7 +4,7 @@
 - **适用环境**：一加 Ace 5 Pro（`PKR110` / ColorOS 15–17 / KernelSU & Magisk）
 - **作者**：酷安@使一颗心免于哀伤_ / GitHub@Menghua-ovo
 - **致谢**：恒压充电部分基于 [`aapplle/op13-cvchg`](https://github.com/aapplle/op13-cvchg)（原作者 `aapplle`，GPL-2.0）适配；Ace 5 Pro 适配、功率曲线与充电监控、亮屏快充、解容、触控按应用切换、媒体音量、ZRAM、2% 防省电及后续维护由 [酷安@使一颗心免于哀伤_](https://www.coolapk.com/u/2890594) / [GitHub@Menghua-ovo](https://github.com/Menghua-ovo) 完成。
-- **快速跳转**：[功能一览](#功能一览) · [适配性矩阵](#-适配性矩阵) · [dtbo 配对](#-只刷模块-vs-模块--dtbo) · [配置说明](#配置说明menghua_ace5proconf) · [版本演进](#近期版本演进)
+- **快速跳转**：[功能一览](#功能一览) · [适配性矩阵](#-适配性矩阵) · [dtbo 配对](#-配对项目ace5pro-dtbo-tweaker) · [配置说明](#配置说明menghua_ace5proconf) · [版本演进](#近期版本演进)
 
 ## 功能一览
 
@@ -86,48 +86,26 @@
 - **dtbo 不是必需品** —— 不刷也能正常用，只是 PPS 停在原机 3A。
 - **关于屏幕 OC**：理论上 `ko` 层也能实现刷新率超频，但本模块**没有做**（涉及显示时序，风险高且机型差异大）。目前唯一途径是配合 dtbo 工具。
 
-### 📊 只刷模块 vs 模块 + DTBO
+## 🔗 配对项目：ace5pro-dtbo-tweaker
 
-**这是最容易踩坑的地方 —— 模块本身不能突破硬件上限。**
-
-| 能力 | 只刷模块 | 模块 + 修改版 dtbo |
-|---|:---:|:---:|
-| 恒压充电 / 闭环温控 / 高温交还 | ✅ | ✅ |
-| 解容 / 亮屏快充 / 2% 防省电 | ✅ | ✅ |
-| 触控采样率 / 媒体音量 / ZRAM | ✅ | ✅ |
-| 实时功率曲线 / WebUI | ✅ | ✅ |
-| **PPS 3A → 5A** | ❌ **原机 3A（约 33W）** | ✅ **5A（约 55W）** |
-| 官方原装 100W 头 | ✅ 私有协议 9.1A 照常 | ✅ 模块同样接管 |
-| **SuperVOOC 提速** | ✅（靠 ko 的 `warm_hook`） | ✅ |
-| **屏幕 OC（超频）** | ❌ 本模块不涉及 | ✅ 由 dtbo 工具提供 |
-
-
-> ### 🔗 配对项目：ace5pro-dtbo-tweaker
->
 > **想解锁 5A PPS 快充、或自定义屏幕刷新率（OC），必须刷这个 dtbo 工具。**
 >
 > 👉 **<https://github.com/Menghua-ovo/ace5pro-dtbo-tweaker>**
->
-> **它做两件事：**
->
-> - **PPS 3A → 5A**：在 DTBO 层放开 `curr_max_ma`、`pps_strategy_normal_current`、`pps_ibat_over_*`、`pps_full_normal_*_vbat` 等硬件上限。原机非认证头限 3A（约 33W），放开后配合本模块可跑 5A（约 55W）。
-> - **屏幕刷新率 OC**：解锁自定义屏幕刷新率上限，可在原厂档位之外设定（具体档位与风险见该项目说明）。**本模块不做屏幕 OC** —— 虽然 `ko` 层理论上也能实现，但涉及显示时序、机型差异大，未纳入模块范围，目前只能靠 dtbo 实现。
->
-> **✅ 全程不需要禁用 AVB 验证。** 该工具只做**原地属性值替换**，保持 FDT 结构、条目顺序与容器大小不变；修改后用设备端 `obk` 以自定义 AVB key 重签，DTBO 自身 AVB footer / hash 自洽。当前 `PKR110` 固件的顶层 `vbmeta` 不包含 DTBO hash，因此**无需** `fastboot --disable-verity` / `fastboot --disable-verification`，也不用刷空 `vbmeta`。
->
-> 支持 ColorOS 15 / 16 / 17，可直接从 OTA 包提取 `dtbo` 修改，不必等第三方镜像。
->
-> 本模块负责运行时控流与温度保护，两者分工不重叠 —— **配合使用才能稳定跑满 5A**。
->
-> *补充说明：SuperVOOC 提速与 dtbo 无关（靠模块 ko 的 `warm_hook` 抬 WARM 门槛）；官方原装 100W 头是私有协议，同样不需要它；公版 UFCS 侧目前暂未放开。*
 
-> **为什么？** 模块负责「运行时控流」，DTBO 负责「放开硬件上限」，两者分工不重叠。
+**它做两件事：**
+
+- **PPS 3A → 5A**：在 DTBO 层放开 `curr_max_ma`、`pps_strategy_normal_current`、`pps_ibat_over_*`、`pps_full_normal_*_vbat` 等硬件上限。原机非认证头限 3A（约 33W），放开后配合本模块可跑 5A（约 55W）。
+- **屏幕刷新率 OC**：解锁自定义屏幕刷新率上限，可在原厂档位之外设定（具体档位与风险见该项目说明）。**本模块不做屏幕 OC** —— 虽然 `ko` 层理论上也能实现，但涉及显示时序、机型差异大，未纳入模块范围，目前只能靠 dtbo 实现。
+
+**✅ 全程不需要禁用 AVB 验证。** 该工具只做**原地属性值替换**，保持 FDT 结构、条目顺序与容器大小不变；修改后用设备端 `obk` 以自定义 AVB key 重签，DTBO 自身 AVB footer / hash 自洽。当前 `PKR110` 固件的顶层 `vbmeta` 不包含 DTBO hash，因此**无需** `fastboot --disable-verity` / `--disable-verification`，也不用刷空 `vbmeta`。
+
+支持 ColorOS 15 / 16 / 17，可直接从 OTA 包提取 `dtbo` 修改，不必等第三方镜像。
+
+本模块负责运行时控流与温度保护，两者分工不重叠 —— **配合使用才能稳定跑满 5A**。
+
+> **关于 UFCS**：修改版 dtbo 目前只放开了 PPS 侧。UFCS 侧模块虽然不做主动封顶（`CAP_MAX=13700mA`），但原厂 DT 限制仍在，所以公版 UFCS 实际仍按原机水平运行，不承诺更高电流。只有**官方原装 100W 头**（私有 UFCS，约 11V/9.1A）能跑满，它靠的是认证协议、与本模块和 dtbo 都无关。
 >
-> 只刷模块时 PPS 停在原机 **3A**（约 33W）：原厂在 DT 层写死了 `curr_max_ma`，同时叠加 `pps_ibat_over_*` 过流保护与 `pps_full_normal_*` 满充判据，会提前打断大电流请求。
->
-> 注意：**修改版 dtbo 目前只放开了 PPS 侧**。UFCS 侧模块虽然不做主动封顶（`CAP_MAX=13700mA`），但原厂 DT 限制仍在，所以公版 UFCS 实际仍按原机水平运行，不承诺更高电流。只有**官方原装 100W 头**（私有 UFCS，约 11V/9.1A）能跑满，它靠的是认证协议、与本模块和 dtbo 都无关。
->
-> 修改版 dtbo 获取：[**ace5pro-dtbo-tweaker**](https://github.com/Menghua-ovo/ace5pro-dtbo-tweaker)（支持 ColorOS 15 / 16 / 17）
+> **关于 SuperVOOC**：提速与 dtbo 无关，靠模块 `ko` 的 `warm_hook` 把 WARM 门槛从 44°C 抬到 50°C。
 
 ---
 
