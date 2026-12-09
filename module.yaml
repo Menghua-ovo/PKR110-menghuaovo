@@ -1,0 +1,43 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/KernelSU-Modules/tools/main/schemas/module.schema.json
+# KernelSU Modules 元数据。参考：https://developers.kernelsu.org/docs/module-yaml
+# version / versionCode 来自发布 ZIP 内的 module.prop，不在此文件声明。
+
+schemaVersion: 1
+
+id: menghua_ace5pro
+name: Menghua Tool for Ace 5 Pro
+summary: 一加 Ace 5 Pro 充电与系统调优工具箱：恒压充电、解锁 5A PPS、亮屏快充、解容、触控按应用切换、ZRAM 与多页 WebUI
+description: README.md
+license: GPL-2.0
+homepage: https://github.com/Menghua-ovo/ace5pro-menghua-tool
+support: https://github.com/Menghua-ovo/ace5pro-menghua-tool/issues
+
+tags:
+  - charging
+  - fast-charge
+  - battery
+  - coloros
+  - oneplus-ace-5-pro
+  - kernelsu
+  - magisk
+  - webui
+  - touch
+  - zram
+
+icon: assets/icon.png
+metamodule: false
+kind: module
+
+authors:
+  - name: 酷安@使一颗心免于哀伤_
+    url: https://www.coolapk.com/u/2890594
+  - name: Menghua-ovo
+    url: https://github.com/Menghua-ovo
+
+compatibility:
+  androidMinApi: 35
+  architectures:
+    - arm64-v8a
+
+release:
+  assetPattern: "ace5pro-menghua-tool-*.zip"
