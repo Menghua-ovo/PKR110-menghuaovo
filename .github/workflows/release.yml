@@ -39,19 +39,19 @@ jobs:
           echo "Tag 与 module.prop 一致: $TAG"
 
       - name: Build module ZIP
+        id: build
         run: |
           python3 - <<'PY'
-          import os, zipfile, io, time
+          import os, re, io, zipfile, time
 
           BASE = os.getcwd()
           SKIP_DIRS = {'.git', '.github', 'docs', 'assets', '__pycache__'}
           SKIP_EXT  = {'.zip', '.idsig', '.bak', '.orig', '.tmp', '.md'}
           # README 保留（模块内可查阅）；其余 .md 与门户专用文件不进 ZIP
           KEEP_MD   = {'README.md'}
-          SKIP_FILES = {'module.yaml', 'SHA256SUMS.txt', '.gitignore', '.gitattributes'}
+          SKIP_FILES = {'module.yaml', 'SHA256SUMS.txt', '.gitignore', '.gitattributes', 'CHANGELOG.md'}
 
           # 刷新资源版本号，避免 WebView 缓存
-          import re
           hp = os.path.join(BASE, 'webroot', 'index.html')
           h = io.open(hp, encoding='utf-8').read()
           ver = str(int(time.time()))
@@ -89,19 +89,17 @@ jobs:
           size = os.path.getsize(out_name)
           print('打包: %.1f KB  条目 %d' % (size / 1024, len(files)))
 
-          # 校验：不能有反斜杠
+          # 校验
           with zipfile.ZipFile(out_name) as zf:
               bad = [n for n in zf.namelist() if '\\' in n]
               assert not bad, '发现反斜杠路径: %s' % bad[:3]
               assert 'module.prop' in zf.namelist(), '缺少 module.prop'
               assert 'banner_custom.jpg' in zf.namelist(), '缺少 banner'
 
-          # 写 bander 和文件名到 GITHUB_ENV（供后续步骤）
           with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
               f.write('zip=%s\n' % out_name)
               f.write('size_kb=%d\n' % (size // 1024))
           PY
-        id: build
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -110,6 +108,26 @@ jobs:
           path: ${{ steps.build.outputs.zip }}
           if-no-files-found: error
 
+      - name: Extract changelog
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          VERSION="${GITHUB_REF#refs/tags/}"
+          {
+            printf '## 梦华 Ace 5 Pro 工具箱 %s\n\n' "$VERSION"
+            printf '`versionCode=%s`\n\n' "${{ steps.ver.outputs.versionCode }}"
+            awk -v ver="## $VERSION" '
+              $0 == ver { flag=1; next }
+              flag && /^## V[0-9]/ { exit }
+              flag { print }
+            ' CHANGELOG.md
+            printf '\n---\n\n'
+            printf '**完整文档**：[README](https://github.com/%s#readme) · ' "${{ github.repository }}"
+            printf '**KO 适配指南**：[docs/KO_ADAPTATION.md](https://github.com/%s/blob/main/docs/KO_ADAPTATION.md)\n' "${{ github.repository }}"
+          } > release_body.md
+          echo "=== 提取结果（前 20 行）==="
+          head -20 release_body.md
+          echo "=== 总行数: $(wc -l < release_body.md) ==="
+
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
@@ -117,18 +135,4 @@ jobs:
           files: ${{ steps.build.outputs.zip }}
           name: ${{ steps.ver.outputs.version }}
           generate_release_notes: false
-          body: |
-            ## 梦华 Ace 5 Pro 工具箱 ${{ steps.ver.outputs.version }}
-
-            `versionCode=${{ steps.ver.outputs.versionCode }}`
-
-            完整更新日志见 [README](https://github.com/Menghua-ovo/ace5pro-menghua-tool#近期版本演进)。
-
-            ### 安装
-            1. 下载下方 ZIP
-            2. KernelSU / SukiSU / Magisk 管理器 → 模块 → 从本地安装
-            3. 重启生效
-
-            ### 解锁 5A PPS / 屏幕刷新率 OC
-            需额外刷入修改版 dtbo：[ace5pro-dtbo-tweaker](https://github.com/Menghua-ovo/ace5pro-dtbo-tweaker)
-            （全程不需要禁用 AVB 验证）
+          body_path: release_body.md
