@@ -14,8 +14,8 @@
 | 分类 | 功能 | 范围 / 说明 |
 |---|---|---|
 | ⚡ **充电** | 闭环恒压充电 | `SETPOINT` 4300–4585 mV，PID 三参各 0–100 |
-| | 解锁 5A PPS 快充 | 原机上限 **3A / 约 33W**；解锁后 **5A / 约 55W**（`PPS_CAP_MAX` 500–5000 mA）—— **硬前提：需刷入修改版 dtbo** |
-| | 公版 UFCS 7A 快充 | 原机三方头限 33W（约 3A）；解锁后 `CAP_MAX=13700 mA` 不主动限制，由充电器协商，公版 UFCS 头实测约 **7A** —— **需刷入修改版 dtbo**。官方原装 100W 头走私有 UFCS（约 11V/9.1A），模块同样接管、无需解锁 |
+| | 解锁 5A PPS 快充 | **原机 3A / 约 33W** → **解锁 5A / 约 55W**（`PPS_CAP_MAX` 500–5000 mA）—— **硬前提：需刷入修改版 dtbo** |
+| | 公版 UFCS 7A 快充 | **原机 5A / 约 55W** → **解锁 7A**（`CAP_MAX=13700 mA` 不主动限制，由充电器协商）—— **需刷入修改版 dtbo**。官方原装 100W 头走私有 UFCS（约 11V/9.1A），模块同样接管、无需解锁 |
 | | 亮屏快充 | `BRIGHT_SCREEN_CAP_MAX` 亮屏上限 / `SCREEN_OFF_CAP_MAX` 息屏上限，接管 `WIRED_FCC` 投票，解除原厂亮屏 7~9W 限流 |
 | | 闭环温控 | `THERMAL_TARGET` 30.0–50.0 ℃；最低电流 300–2000 mA |
 | | 高温交还原厂 | `ENGAGE_MAX_TEMP` 35.0–50.0 ℃，带滞回恢复 |
@@ -47,8 +47,8 @@
 | 解容 / 亮屏快充 / 2% 防省电 | ✅ | ✅ |
 | 触控采样率 / 媒体音量 / ZRAM | ✅ | ✅ |
 | 实时功率曲线 / WebUI | ✅ | ✅ |
-| **PPS 跑到 5A** | ❌ **硬封顶 3A（约 33W）** | ✅ **5A（约 55W）** |
-| **公版 UFCS 跑到 7A** | ❌ **原机限 33W（约 3A）** | ✅ **约 7A**（由充电器协商） |
+| **PPS 3A → 5A** | ❌ **原机 3A（约 33W）** | ✅ **5A（约 55W）** |
+| **公版 UFCS 5A → 7A** | ❌ **原机 5A（约 55W）** | ✅ **7A**（由充电器协商） |
 | 官方原装 100W 头 | ✅ 私有协议 9.1A 照常 | ✅ 模块同样接管 |
 | **SuperVOOC 提速** | ❌ | ✅ |
 
@@ -66,7 +66,7 @@
 
 > **为什么？** 模块负责「运行时控流」，DTBO 负责「放开硬件上限」，两者分工不重叠。
 >
-> 只刷模块时，5A 请求会被原厂 `pps_ibat_over_*`（4400 mA）和 `pps_full_normal_*`（4500 / 4540 mV）提前打断，无法稳定跑满。
+> 只刷模块时：**PPS 停在原机 3A**（约 33W），**公版 UFCS 停在原机 5A**（约 55W）。原厂在 DT 层写死了 PPS / UFCS 各自的 `curr_max_ma`，同时 PPS 还叠加 `pps_ibat_over_*` 过流保护与 `pps_full_normal_*` 满充判据，都会提前打断大电流请求。
 >
 > 修改版 dtbo 获取：[**ace5pro-dtbo-tweaker**](https://github.com/Menghua-ovo/ace5pro-dtbo-tweaker)（支持 ColorOS 15 / 16 / 17）
 
@@ -74,7 +74,7 @@
 
 > **一加 Ace 5 Pro 适配说明（必读）**
 > - 本包默认按 Ace 5 Pro 性能档配置：UFCS 目标 `4560mV`、PPS 目标 `4550mV`、`FAILSAFE=4575mV`、`PPS_CAP_MAX=5000mA`、温控目标 `50.0°C`。
-> - **解锁 5A PPS**：`PPS_55W_ENABLE=1`（键名沿用历史，实际含义是「放开 5A」）时模块允许 PPS 请求 5000mA（5A，约 55W），并按原厂温度档限流：电池 `<41.0°C` 5000mA、`41.0–42.9°C` 3000mA、`>=43.0°C` 2000mA；关闭开关则硬封顶 3000mA（约 33W）。**解锁 5A PPS 的硬前提是已刷入修改版 dtbo**（`curr_max_ma=5000`、`pps_ibat_over_*=6400`、`pps_full_normal_*_vbat=4560/4580`）。只刷模块时，5A 请求会被原厂 `pps_ibat_over_*`（4400mA）与 `pps_full_normal_*`（4500/4540mV）提前打断，无法稳定 5A。
+> - **解锁 5A PPS**：原机上限 **3A（约 33W）**；`PPS_55W_ENABLE=1`（键名沿用历史，实际含义是「放开 5A」）时模块允许 PPS 请求 5000mA（**5A，约 55W**），并按原厂温度档限流：电池 `<41.0°C` 5000mA、`41.0–42.9°C` 3000mA、`>=43.0°C` 2000mA；关闭开关则硬封顶 3000mA（约 33W）。**解锁 5A PPS 的硬前提是已刷入修改版 dtbo**（`pps_ibat_over_*=6400`、`pps_full_normal_*_vbat=4560/4580`，并放开 PPS 侧 `curr_max_ma`）。只刷模块时，5A 请求会被原厂 `pps_ibat_over_*`（4400mA）与 `pps_full_normal_*`（4500/4540mV）提前打断，无法稳定 5A。
 > - `bin/menghua_ace5pro_power_policy.ko` 源自一加 13（`PJZ110`）的 `6.6.118-4k` 构建，已在本机 Ace 5 Pro `6.6.118-android15-8-g9bc34d5b0c79-abogki537459655-4k`（`PKR110_17.0.0.101(CN01)`）实测加载成功，`puc_stat` 的 `kprobe_ok=1`、`poisoned=0`，full/ladder/warm/pdo 四类钩子可用。`service.sh` 闸门为 `6.6.118*`，加载后再以 `puc_stat` 判定；其他内核或探针异常会自动降级为纯用户态控充。
 > - **解容（关机 / 截止电压）**：通过 `/proc/oplus-votable/{GAUGE_SHUTDOWN_VOLTAGE,GAUGE_TERM_VOLTAGE,TARGET_SHUTDOWN_VOLTAGE,TARGET_TERM_VOLTAGE}` 分别写入 `force_val` + `force_active=1`，覆盖原厂 3.1V 投票。`GAUGE_SHUTDOWN_VOLTAGE`（软件关机）与 `GAUGE_TERM_VOLTAGE`（电量计截止）是两个独立可调值，默认均 `2800mV`，下限建议不低于 `2500mV`；`SHUTDOWN_ENABLE=0`、停服或卸载时自动清除 force 恢复原厂。
 > - 无可用 `menghua_ace5pro_power_policy.ko` 时仍保留纯用户态控充：UFCS/PPS 恒压调流、闭环温控、50°C 高温退回、旁路让渡、协议开关、WebUI 与曲线记录；此时自动关闭 5A、把 PPS 压到 `4480mV/3000mA`、UFCS 压到 `<=4500mV`、温控压到 `43.0°C`，不会阻塞充电或写坏原厂节点。
@@ -88,9 +88,9 @@
 | 型号 | PJZ110 | PKR110 |
 | 电池 | 2×3000mAh / 7.64V / 6000mAh 等效 | 2×3050mAh / 7.66V / 6100mAh 等效 |
 | 有线快充 | 100W SUPERVOOC | 100W SUPERVOOC |
-| 三方 UFCS/PPS 原厂策略 | 非认证头最高 44W | **非认证头最高 33W（DT `curr_max_ma=3000` ≈ 3A）** |
-| 本模块 PPS 默认 | — | `PPS_CAP_MAX=5000mA`（**5A / 约 55W**）+ `PPS_55W_ENABLE=1`；已刷修改版 dtbo 时可稳定 5A；未刷时 5A 请求会被原厂电池过流保护（4400mA）与满充判据打断 |
-| 本模块 UFCS 默认 | — | `CAP_MAX=13700mA` 不主动限制，实际由充电器投票：**公版 UFCS 头约 7A**（需修改版 dtbo）；**官方原装 100W 头走私有 UFCS 约 11V/9.1A**，模块同样接管 |
+| 三方 UFCS/PPS 原厂策略 | 非认证头最高 44W | **PPS 3A（约 33W）/ 公版 UFCS 5A（约 55W）** |
+| 本模块 PPS 默认 | — | `PPS_CAP_MAX=5000mA`（**5A / 约 55W**）+ `PPS_55W_ENABLE=1`；原机 3A，已刷修改版 dtbo 后可稳定 5A |
+| 本模块 UFCS 默认 | — | `CAP_MAX=13700mA` 不主动限制，实际由充电器投票：**公版 UFCS 原机 5A → 解锁 7A**（需修改版 dtbo）；**官方原装 100W 头走私有 UFCS 约 11V/9.1A**，模块同样接管 |
 | 原厂 PPS 满充参考 | 三方组 4500mV | 原 DT `pps_full_normal_hw_vbat=4540mV`；修改版 dtbo 已改为 `sw/hw=4560/4580` |
 | 旁路供电 | 支持 | 支持 |
 | 内核 | 6.6.118 系列 | 6.6.118 系列（`PKR110_17.0.0.101` 实测通过） |
@@ -208,12 +208,12 @@
 
 1. **协议分工与功率封顶**
    - **UFCS（`charge_type=15`）**：默认目标 `SETPOINT=4560 mV`、`FV_TARGET=4560 mV`；接入高压门限 `6500 mV`（与 `BUS_DROP < 6000 mV` 保持 500 mV 滞回）。电流上限由 `min(adapter_power, cpa_power)`、11V 单调查表、`ADAPTER_IMAX_VOTER` 与 `CAP_MAX`（默认 `13700`）共同收敛：按充电器实际协商功率自适应；Ace 5 Pro 三方 33W 头通常约 `3.6A@9V`，不会因为 `CAP_MAX` 较大而超功率拉取。
-   - **PPS（`charge_type=8`）**：默认目标 `PPS_SETPOINT=4550 mV`；`PPS_55W_ENABLE=1` 时上限 `min(CAP_MAX, PPS_CAP_MAX=5000 mA)`（**5A，约 55W**；原机 3A / 33W），并叠加原厂温度档：电池 `<41.0°C` 5000mA、`41.0–42.9°C` 3000mA、`>=43.0°C` 2000mA（40/42°C 滞回恢复）。`PPS_55W_ENABLE=0` 时模块把 PPS 硬封顶在 3000mA（3A，约 33W，即原机上限）。默认 `LADDER_HOOK_ENABLE=1`，把 DT 阶梯末档抬到 `eff_setpoint + LADDER_MV_MARGIN`（`4550+15=4565mV`，钳制 `<=FAILSAFE-5`）。
+   - **PPS（`charge_type=8`）**：默认目标 `PPS_SETPOINT=4550 mV`；`PPS_55W_ENABLE=1` 时上限 `min(CAP_MAX, PPS_CAP_MAX=5000 mA)`（**5A，约 55W**；原机 3A / 约 33W），并叠加原厂温度档：电池 `<41.0°C` 5000mA、`41.0–42.9°C` 3000mA、`>=43.0°C` 2000mA（40/42°C 滞回恢复）。`PPS_55W_ENABLE=0` 时模块把 PPS 硬封顶在 3000mA（**3A，约 33W，即原机水平**）。默认 `LADDER_HOOK_ENABLE=1`，把 DT 阶梯末档抬到 `eff_setpoint + LADDER_MV_MARGIN`（`4550+15=4565mV`，钳制 `<=FAILSAFE-5`）。
    - **5A PPS 的 dtbo 硬前提**：本机修改版 dtbo 已将 `oplus,curr_max_ma` 与 `pps_strategy_normal_current` 提至 `5000`、`pps_ibat_over_oplus/third` 提至 `6400`，并把 `pps_full_normal_sw/hw_vbat` 同步到 `4560/4580`（third 同值），否则模块 force 会被原厂满充判据和电池过流保护提前打断。**只刷模块不刷 DTBO 时，5A 开关不会真正生效**；修改版 dtbo 刷写与 AVB 风险见下文。模块开关只控制策略与运行期电流上限，不能替代 DTBO。
    - **UFCS 的两条路线（公版 vs 官方私有）**：
      - **官方原装 100W 头**：走 OPPO 私有 UFCS，约 `11V / 9.1A = 100W`。它同样落在 `charge_type=15`，所以**模块照常接管**——`UFCS_CURR` / `WIRED_FCC` 都能压，恒压目标与温控、过压保护全部生效。只是模块不会主动限制到 7A，原装头的 9.1A 由充电器自己给。
-     - **公版 UFCS（第三方通用协议）**：不受原厂私有协议约束，模块侧 `CAP_MAX=13700 mA` **不主动限制**，电流由 `min(adapter_power, cpa_power)`、11V 单调查表与 `ADAPTER_IMAX_VOTER` 共同收敛，公版头实测约 **7000 mA（7A）**。
-     - **两者的共同前提**：原厂三方策略把 `curr_max_ma` 限在 `3000`（约 3A / 33W），**不解锁修改版 dtbo 就跑不起来**。原装 100W 头本身是认证协议所以不受此限，公版头必须靠 dtbo 放开。
+     - **公版 UFCS（第三方通用协议）**：**原机上限 5A（约 55W）**，解锁后模块侧 `CAP_MAX=13700 mA` **不主动限制**，电流由 `min(adapter_power, cpa_power)`、11V 单调查表与 `ADAPTER_IMAX_VOTER` 共同收敛，公版头实测约 **7000 mA（7A）**。
+     - **两条路线的原机瓶颈不同**：PPS 原机 **3A（约 33W）**、公版 UFCS 原机 **5A（约 55W）**，都在 DT 层写死，**不解锁修改版 dtbo 就上不去**。原装 100W 头本身是认证协议所以不受此限，公版头必须靠 dtbo 放开。
      - 高电流下**温度先成为瓶颈**：`THERMAL_TARGET` 与高温交还原厂逻辑对两条路线都生效，实际功率视电池温度与 SOC 而定。
      - 支持 7A 公版的前提：充电器支持 UFCS 且能输出对应电流、线材为 5A/6A 规格以上、电池温度足够低。
 
@@ -288,7 +288,7 @@
 | 协议开关 | `UFCS_ENABLE` | `1` | `0` / `1`（与下两项不可同时为 `0`，拔插生效） |
 | 协议开关 | `VOOC_ENABLE` | `1` | `0` / `1`（`1` 时 SVOOC 交还原厂；`0` 禁用 SVOOC） |
 | 协议开关 | `PPS_ENABLE` | `1` | `0` / `1`（三协议不可全关） |
-| 5A PPS | `PPS_55W_ENABLE` | `1` | `0` / `1`（键名沿用历史；开启=放开 5A，PPS 上限 5000mA 并按温度档限流；关闭=硬封顶 3000mA 即原机 3A。dtbo 是硬前提） |
+| 5A PPS | `PPS_55W_ENABLE` | `1` | `0` / `1`（键名沿用历史；开启=3A 放开到 5A，PPS 上限 5000mA 并按温度档限流；关闭=硬封顶 3000mA 即原机水平。dtbo 是硬前提） |
 | 闭环温控 | `THERMAL_TARGET` | `500` | `300..500`（`0.1°C`，默认 `50.0°C`；无 ko 时运行期压到 `430`=`43.0°C`） |
 | 闭环温控 | `DERATE_FLOOR_MA` | `910` | `300..2000`（mA，温控最低电流天花板） |
 | 高温交还 | `ENGAGE_MAX_TEMP` | `500` | `350..500`（`0.1°C`，达到即交还原厂） |
@@ -347,8 +347,8 @@
    - 若内核不是 `6.6.118*` 或 `puc_stat` 异常，日志会出现 `KO_SKIP`/`KO_UNAVAILABLE`/`KO_HOOKS_DEGRADED`，模块自动降级为 `PPS 4480mV / UFCS <=4500mV / 温控 <=43.0°C`，不影响正常充电。
    - 解容：`cat /proc/oplus-votable/GAUGE_SHUTDOWN_VOLTAGE/status` 与 `GAUGE_TERM_VOLTAGE/status` 的 `effective` 行都应显示 `DEBUG_FORCE_CLIENT ... v=2800`（或你设定的值）；两者可不同。关闭 `SHUTDOWN_ENABLE` 后应恢复原厂 `3100` 投票。
    - 触控：`cat /data/adb/modules/menghua_ace5pro/logs/.touch_state` 应显示 `available=1 enabled=1 rate=360 applied=1`；`/odm/bin/touchHidlTest -c ro 0 182` 应返回配置采样率（如 `360`）；`grep 24811 /proc/mounts` 应看到 bind mount 或 overlay。关闭 `TOUCH_ENABLE` 后应恢复 `120`，且下次开机不再挂载 XML。
-   - PPS 5A：先在 WebUI 开启「5A PPS 策略」，使用支持 5A PPS PDO 的充电器，在电池 `<41°C`、SOC 较低时观察 `PPS_CURR/effective` 与 `LAST_TARGET_MA` 应接近 `5000`，日志出现 `CAP proto=8 ... pps_cap=5000 pps_55w=1`，且 `dmesg` 中 `normal_current=5000`、`pps_ibat_over_oplus/third=6400`、`pps_full_normal_*_vbat=4560/4580`。若未刷 dtbo，5A 请求会被 `PPS_ERR_IBAT_OVER` 或原厂 4500/4540mV 满充判据打断。
-- UFCS 7A：用公版 UFCS 充电器，观察 `UFCS_CURR/effective` 应逐渐爬升至约 `7000`；`dmesg` 中 `curr_max_ma` 应为修改版 dtbo 放开后的值。未刷 dtbo 时会被原厂 `curr_max_ma=3000` 卡住。
+   - PPS 5A：先在 WebUI 开启「5A PPS 策略」，使用支持 5A PPS PDO 的充电器，在电池 `<41°C`、SOC 较低时观察 `PPS_CURR/effective` 与 `LAST_TARGET_MA` 应接近 `5000`，日志出现 `CAP proto=8 ... pps_cap=5000 pps_55w=1`，且 `dmesg` 中 `normal_current=5000`、`pps_ibat_over_oplus/third=6400`、`pps_full_normal_*_vbat=4560/4580`。若未刷 dtbo，5A 请求会被 `PPS_ERR_IBAT_OVER` 或原厂 4500/4540mV 满充判据打断，停在原机 3A 水平。
+- 公版 UFCS 7A：用公版 UFCS 充电器，观察 `UFCS_CURR/effective` 应从原机约 `5000` 逐渐爬升至约 `7000`；`dmesg` 中 `curr_max_ma` 应为修改版 dtbo 放开后的值。未刷 dtbo 时停在原机 5A。
    - 5A 关闭时：`PPS_55W_ENABLE=0` 后日志 `CAP ... pps_cap=3000 pps_55w=0`，实际请求上限回落到 3000mA（3A / 33W，即原机水平）。
     - WebUI 总览应显示 `梦华 Ace 5 Pro 工具箱`、版本 `V2.1.0`，并正确显示钩子/解容电压/协议/触控/亮屏限流状态。
     - 媒体音量：改档并重启后 `adb shell getprop ro.config.media_vol_steps` 应等于「总档位 − 1」；设为 `0`（不覆盖）时模块目录下不应存在 `system.prop`。
