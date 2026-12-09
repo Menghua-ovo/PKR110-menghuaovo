@@ -77,14 +77,22 @@
 
 > ### 🔗 配对项目：ace5pro-dtbo-tweaker
 >
-> **想解锁 5A PPS 或做屏幕 OC，必须刷这个 dtbo 工具。**（SuperVOOC 提速与 dtbo 无关，靠模块 ko 的 `warm_hook`；官方原装 100W 头是私有协议也不需要它；公版 UFCS 侧暂未放开）
+> **想解锁 5A PPS 快充、或自定义屏幕刷新率（OC），必须刷这个 dtbo 工具。**
 >
 > 👉 **<https://github.com/Menghua-ovo/ace5pro-dtbo-tweaker>**
 >
-> 它在 DTBO 层放开 `curr_max_ma`、`pps_ibat_over_*`、`pps_full_normal_*` 等硬件上限；
-> 本模块负责运行时控流与温度保护。**两者配合才能稳定跑满 5A。**
+> **它做两件事：**
 >
-> 支持 ColorOS 15 / 16 / 17，免禁 AVB，可直接从 OTA 包提取 dtbo。
+> - **PPS 3A → 5A**：在 DTBO 层放开 `curr_max_ma`、`pps_strategy_normal_current`、`pps_ibat_over_*`、`pps_full_normal_*_vbat` 等硬件上限。原机非认证头限 3A（约 33W），放开后配合本模块可跑 5A（约 55W）。
+> - **屏幕刷新率 OC**：解锁自定义屏幕刷新率上限，可在原厂档位之外设定（具体档位与风险见该项目说明）。
+>
+> **✅ 全程不需要禁用 AVB 验证。** 该工具只做**原地属性值替换**，保持 FDT 结构、条目顺序与容器大小不变；修改后用设备端 `obk` 以自定义 AVB key 重签，DTBO 自身 AVB footer / hash 自洽。当前 `PKR110` 固件的顶层 `vbmeta` 不包含 DTBO hash，因此**无需** `fastboot --disable-verity` / `fastboot --disable-verification`，也不用刷空 `vbmeta`。
+>
+> 支持 ColorOS 15 / 16 / 17，可直接从 OTA 包提取 `dtbo` 修改，不必等第三方镜像。
+>
+> 本模块负责运行时控流与温度保护，两者分工不重叠 —— **配合使用才能稳定跑满 5A**。
+>
+> *补充说明：SuperVOOC 提速与 dtbo 无关（靠模块 ko 的 `warm_hook` 抬 WARM 门槛）；官方原装 100W 头是私有协议，同样不需要它；公版 UFCS 侧目前暂未放开。*
 
 > **为什么？** 模块负责「运行时控流」，DTBO 负责「放开硬件上限」，两者分工不重叠。
 >
@@ -121,9 +129,9 @@
 
 > 电压均为**单芯 mV**；整包功率 = `2 × 单芯电压 × 电池电流`。Ace 5 Pro 为 2S 双电芯，本包使用原性能档 `4560mV` 单芯包络；若更换为其他电芯体系或原厂固件策略变化，请自行下调 `SETPOINT/PPS_SETPOINT/FV_TARGET` 并保持 `FAILSAFE` 高于目标 10–15mV。
 
-### 5A DTBO 前置条件、AVB 与恢复
+### dtbo 前置条件、AVB 与恢复
 
-修改版 dtbo 只做**原地属性值替换**，保持 FDT 结构、条目顺序与容器大小不变；修改后用设备端 `obk` 以自定义 AVB key 重签，并校验嵌入 vbmeta 的 DTBO hash。已验证的 A 槽镜像可正常开机，顶层 `vbmeta_a` 不包含 DTBO hash，因此风险主要在 DTBO 本身而非 vbmeta 链。
+修改版 dtbo（用于解锁 5A PPS 与屏幕刷新率 OC）只做**原地属性值替换**，保持 FDT 结构、条目顺序与容器大小不变；修改后用设备端 `obk` 以自定义 AVB key 重签，并校验嵌入 vbmeta 的 DTBO hash。已验证的 A 槽镜像可正常开机，顶层 `vbmeta_a` 不包含 DTBO hash，因此风险主要在 DTBO 本身而非 vbmeta 链。
 
 #### 需要禁用 AVB 吗？
 
