@@ -45,7 +45,7 @@
 | 恒压充电 / 温控 / 协议开关 | 建议 | — | votable 节点 | 无 ko 自动降级为纯用户态控流 |
 | 内核钩子（满充票 / 阶梯末档 / WARM / PDO） | **必需** | — | `cvchg` 模块参数 | 自动关闭全部钩子并降级 |
 | **5A PPS** | — | **必需** | `pps_ibat_over_*`、`pp_full_normal_*` | 停在原机 **3A**（约 33W） |
-| SuperVOOC 提速 | — | **必需** | DT `curr_max_ma` | 交还原厂 |
+| SuperVOOC 提速 | 建议 | — | `warm_hook` 抬 WARM 门槛 44→50°C | 无 ko 则按原厂 44°C 降流；**不需要 dtbo** |
 | **亮屏快充** | — | — | `/proc/oplus-votable/WIRED_FCC`、`debug.tracing.screen_state` | 节点缺失则静默跳过，不影响充电 |
 | **解容（关机 / 截止电压）** | — | — | `GAUGE_*` / `TARGET_*` 四节点 | 节点缺失则跳过，保持原厂投票 |
 | 触控采样率 | — | — | `touchHidlTest` 寄存器 | 探测失败则不动触控 |
@@ -55,8 +55,9 @@
 | ZRAM 内存压缩 | — | — | `/sys/block/zram0` + 内核压缩算法 | 算法不支持则自动回退到可用项 |
 | 2% 防超级省电 | — | — | `dumpsys battery` | — |
 | 多页 WebUI | — | — | KernelSU / Magisk WebView | 可用普通浏览器打开预览态 |
+| 屏幕 OC（超频） | — | **必需** | 由 dtbo 工具提供 | 本模块不涉及；需自行刷 dtbo |
 
-**结论**：除「5A PPS / SuperVOOC 提速」必须刷修改版 dtbo、以及「内核钩子」必须有 ko 之外，**其余功能只刷模块即可用**。
+**结论**：需要刷修改版 dtbo 的只有两项 —— **5A PPS** 和 **屏幕 OC（超频）**；「内核钩子」必须有 ko；**其余功能只刷模块即可用**（含 SuperVOOC 提速，它靠 ko 的 `warm_hook`，与 dtbo 无关）。
 
 ### 📊 只刷模块 vs 模块 + DTBO
 
@@ -70,12 +71,13 @@
 | 实时功率曲线 / WebUI | ✅ | ✅ |
 | **PPS 3A → 5A** | ❌ **原机 3A（约 33W）** | ✅ **5A（约 55W）** |
 | 官方原装 100W 头 | ✅ 私有协议 9.1A 照常 | ✅ 模块同样接管 |
-| **SuperVOOC 提速** | ❌ | ✅ |
+| **SuperVOOC 提速** | ✅（靠 ko 的 `warm_hook`） | ✅ |
+| **屏幕 OC（超频）** | ❌ 本模块不涉及 | ✅ 由 dtbo 工具提供 |
 
 
 > ### 🔗 配对项目：ace5pro-dtbo-tweaker
 >
-> **想解锁 5A PPS / SuperVOOC 提速，必须刷这个 dtbo 工具。**（官方原装 100W 头本身是私有协议，不需要它；公版 UFCS 侧暂未放开）
+> **想解锁 5A PPS 或做屏幕 OC，必须刷这个 dtbo 工具。**（SuperVOOC 提速与 dtbo 无关，靠模块 ko 的 `warm_hook`；官方原装 100W 头是私有协议也不需要它；公版 UFCS 侧暂未放开）
 >
 > 👉 **<https://github.com/Menghua-ovo/ace5pro-dtbo-tweaker>**
 >
