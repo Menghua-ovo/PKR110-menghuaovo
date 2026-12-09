@@ -4,7 +4,7 @@
 - **适用环境**：一加 Ace 5 Pro（`PKR110` / ColorOS 15–17 / KernelSU & Magisk）
 - **作者**：酷安@使一颗心免于哀伤_ / GitHub@Menghua-ovo
 - **致谢**：恒压充电部分基于 [`aapplle/op13-cvchg`](https://github.com/aapplle/op13-cvchg)（原作者 `aapplle`，GPL-2.0）适配；Ace 5 Pro 适配、功率曲线与充电监控、亮屏快充、解容、触控按应用切换、媒体音量、ZRAM、2% 防省电及后续维护由 [酷安@使一颗心免于哀伤_](https://www.coolapk.com/u/2890594) / [GitHub@Menghua-ovo](https://github.com/Menghua-ovo) 完成。
-- **快速跳转**：[功能一览](#功能一览) · [依赖矩阵](#-功能依赖矩阵) · [dtbo 配对](#-只刷模块-vs-模块--dtbo) · [配置说明](#配置说明menghua_ace5proconf) · [版本演进](#近期版本演进)
+- **快速跳转**：[功能一览](#功能一览) · [适配性矩阵](#-适配性矩阵) · [dtbo 配对](#-只刷模块-vs-模块--dtbo) · [配置说明](#配置说明menghua_ace5proconf) · [版本演进](#近期版本演进)
 
 ## 功能一览
 
@@ -36,28 +36,54 @@
 | | 阶梯末档改写 | 需 ko，margin 0–40 mV |
 
 
-### 🧩 功能依赖矩阵
+## 🧩 适配性矩阵
 
-不同功能的生效条件不同 —— 下表说明各自依赖什么、缺了会怎样。**看这一张表就能判断你的环境能不能用某个功能。**
+**两个独立条件决定了你能用到哪些功能** —— 先看这张表判断自己的环境：
 
-| 功能 | 内核 ko | 修改版 dtbo | 依赖的系统节点 / 工具 | 缺依赖时的表现 |
-|---|:---:|:---:|---|---|
-| 恒压充电 / 温控 / 协议开关 | 建议 | — | votable 节点 | 无 ko 自动降级为纯用户态控流 |
-| 内核钩子（满充票 / 阶梯末档 / WARM / PDO） | **必需** | — | `cvchg` 模块参数 | 自动关闭全部钩子并降级 |
-| **5A PPS** | — | **必需** | `pps_ibat_over_*`、`pp_full_normal_*` | 停在原机 **3A**（约 33W） |
-| SuperVOOC 提速 | 建议 | — | `warm_hook` 抬 WARM 门槛 44→50°C | 无 ko 则按原厂 44°C 降流；**不需要 dtbo** |
-| **亮屏快充** | — | — | `/proc/oplus-votable/WIRED_FCC`、`debug.tracing.screen_state` | 节点缺失则静默跳过，不影响充电 |
-| **解容（关机 / 截止电压）** | — | — | `GAUGE_*` / `TARGET_*` 四节点 | 节点缺失则跳过，保持原厂投票 |
-| 触控采样率 | — | — | `touchHidlTest` 寄存器 | 探测失败则不动触控 |
-| **触控按应用切换** | — | — | `dumpsys activity` 取前台包名 | 取不到则回落全局档 |
-| 按应用规则 / 应用名映射 | — | — | `pm list packages` | 列表为空时可手动输入包名 |
-| 媒体音量总阶数 | — | — | `system.prop` | 需重启生效 |
-| ZRAM 内存压缩 | — | — | `/sys/block/zram0` + 内核压缩算法 | 算法不支持则自动回退到可用项 |
-| 2% 防超级省电 | — | — | `dumpsys battery` | — |
-| 多页 WebUI | — | — | KernelSU / Magisk WebView | 可用普通浏览器打开预览态 |
-| 屏幕 OC（超频） | — | **必需** | 由 dtbo 工具提供 | 本模块不涉及；需自行刷 dtbo |
+1. **内核是否为 `6.6.118*`** → 决定模块自带的 `ko` 能否加载（`service.sh` 自动判断，无需手动操作）
+2. **是否刷了修改版 dtbo** → 决定硬件上限能否放开（需单独刷写，见下方配对项目）
 
-**结论**：需要刷修改版 dtbo 的只有两项 —— **5A PPS** 和 **屏幕 OC（超频）**；「内核钩子」必须有 ko；**其余功能只刷模块即可用**（含 SuperVOOC 提速，它靠 ko 的 `warm_hook`，与 dtbo 无关）。
+### 一、环境 × 功能可用性
+
+| 功能 | 内核匹配<br>（ko 可用） | 内核不匹配<br>（无 ko） | 需刷<br>dtbo | 缺失时的表现 |
+|---|:---:|:---:|:---:|---|
+| 闭环恒压充电 / 温控 / 高温交还 | ✅ | ✅ | — | 无 ko 时降级为纯用户态控流 |
+| 协议独立开关（UFCS / VOOC / PPS） | ✅ | ✅ | — | 无 ko 时仍可用 |
+| **亮屏快充** | ✅ | ✅ | — | 只需 `WIRED_FCC` 节点，缺失则静默跳过 |
+| **解容（关机 / 截止电压）** | ✅ | ✅ | — | 只需 votable 节点，缺失则保持原厂投票 |
+| 触控采样率 | ✅ | ✅ | — | 独立服务，与 ko 无关 |
+| **触控按应用自动切换** | ✅ | ✅ | — | 需 `dumpsys activity`，取不到则回落全局档 |
+| 应用选择器 / 名称映射 | ✅ | ✅ | — | 需 `pm list packages`，为空时可手输包名 |
+| 媒体音量总阶数 | ✅ | ✅ | — | 需重启生效 |
+| ZRAM 内存压缩 | ✅ | ✅ | — | 算法自动检测，不支持则回退 |
+| 2% 防超级省电 | ✅ | ✅ | — | — |
+| 多页 WebUI / 实时功率曲线 | ✅ | ✅ | — | — |
+| **内核钩子**（满充票 / 阶梯末档 / WARM / PDO） | ✅ | ❌ | — | **必须 ko**；无 ko 自动关闭全部钩子 |
+| **SuperVOOC 提速** | ✅ | ❌ | — | **必须 ko**（`warm_hook` 把 WARM 门槛 44→50°C）；**与 dtbo 无关** |
+| **5A PPS 快充** | ✅ 5A | ⚠️ 仅 3A | **必需** | 无 dtbo 停在原机 3A（约 33W） |
+| **屏幕刷新率 OC** | — | — | **必需** | 本模块不涉及，由 dtbo 工具提供 |
+
+### 二、系统节点依赖明细
+
+| 功能 | 依赖的节点 / 工具 |
+|---|---|
+| 恒压充电 / 温控 / 协议开关 | `/proc/oplus-votable/*`（`UFCS_CURR` / `PPS_CURR` / `WIRED_FCC` / `VOOC_CURR`） |
+| **亮屏快充** | `/proc/oplus-votable/WIRED_FCC`、`debug.tracing.screen_state` |
+| **解容** | `GAUGE_SHUTDOWN_VOLTAGE` / `GAUGE_TERM_VOLTAGE` / `TARGET_SHUTDOWN_VOLTAGE` / `TARGET_TERM_VOLTAGE` |
+| **5A PPS** | DT `curr_max_ma`、`pps_ibat_over_*`、`pps_full_normal_*_vbat` |
+| 触控采样率 | `touchHidlTest` 寄存器 |
+| **触控按应用切换** | `dumpsys activity activities`（`ResumedActivity`） |
+| 应用选择器 | `pm list packages` + `pm path` |
+| 媒体音量 | `system.prop` 的 `ro.config.media_vol_steps` |
+| ZRAM | `/sys/block/zram0`（`comp_algorithm` / `disksize`） |
+| 2% 防超级省电 | `dumpsys battery set/reset` |
+| 内核钩子 | `/sys/module/cvchg/parameters/puc_stat` |
+
+### 三、结论
+
+- **只刷模块**：除「内核钩子 / SuperVOOC 提速」（需 ko，内核 `6.6.118*` 自动加载）与「5A PPS / 屏幕 OC」（需 dtbo）之外，**全部功能可用**。
+- **刷了 dtbo**：额外获得 **5A PPS（原机 3A → 5A）** 与 **屏幕刷新率 OC**。
+- **dtbo 不是必需品** —— 不刷也能正常用，只是 PPS 停在原机 3A。
 
 ### 📊 只刷模块 vs 模块 + DTBO
 
