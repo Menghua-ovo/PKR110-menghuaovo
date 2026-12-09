@@ -51,6 +51,15 @@ if [ -n "$_modpath_norm" ] && [ "$_modpath_norm" != "/data/adb/modules/menghua_a
         cp -af "$_cur/menghua_ace5pro.conf" "$_new_conf"
         _have_conf=1
     fi
+    # 触控按应用规则与应用名称映射（用户数据，必须跨升级保留）
+    if [ -f "$_cur/touch_rules.conf" ]; then
+        ui_print "- 保留触控按应用规则: touch_rules.conf"
+        cp -af "$_cur/touch_rules.conf" "$MODPATH/touch_rules.conf"
+    fi
+    if [ -f "$_cur/app_names.conf" ]; then
+        ui_print "- 保留应用名称映射: app_names.conf"
+        cp -af "$_cur/app_names.conf" "$MODPATH/app_names.conf"
+    fi
     if [ -d "$_cur/logs" ]; then
         ui_print "- 保留历史日志与充电记录: logs/"
         mkdir -p "$MODPATH/logs"
