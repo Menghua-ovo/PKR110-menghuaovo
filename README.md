@@ -284,6 +284,123 @@
 
 ---
 
+## 🧬 内核模块（KO）适配指南
+
+> 这一节写给**想把这个模块适配到自己机型 / 内核**的人。如果你只是用现成包，可以跳过。
+
+### 一、当前支持范围
+
+| 项 | 值 |
+|---|---|
+| KO 编译来源 | 一加 13（`PJZ110`）`6.6.118-4k` 构建 |
+| 已实机验证的内核 | `6.6.118-android15-8-g9bc34d5b0c79-abogki537459655-4k`（`PKR110_17.0.0.101(CN01)`） |
+| 加载闸门（脚本层） | `uname -r` 匹配 `6.6.118*` |
+| 加载后校验（运行时） | `cat /sys/module/cvchg/parameters/puc_stat` 需满足 `kprobe_ok=1` 且 `poisoned=0` |
+| 不匹配时 | **自动降级**为纯用户态控流，不阻塞充电、不写坏原厂节点 |
+
+**也就是说：只有 `6.6.118` 系列内核、且 `puc_stat` 探针正常的机器，才会启用内核钩子。** 其余内核仍可用除钩子外的全部功能（见[适配性矩阵](#-适配性矩阵)）。
+
+### 二、为什么它能跨机型用
+
+原版 `aapplle/op13-cvchg` 的 KO 源码（`src/cvchg.c`，约 65 KB）在兼容性上做了四层设计，这是它能从一加 13 移植到 Ace 5 Pro 的原因：
+
+| 设计 | 说明 |
+|---|---|
+| **符号依赖极少** | `cvchg.symvers` 只声明 **2 个**符号：`alt_cb_patch_nops`、`memset`。不依赖任何 oplus 私有导出符号 |
+| **kprobe 按函数名挂载** | 全部用 `.symbol_name = "xxx"`，不硬编码地址：`vote`、`puc_strategy_get_data`、`puc2_strategy_register`、`oplus_chg_adsp_ufcs_pdo_set` |
+| **结构体偏移运行时解析** | 不硬编码。用 `puc2_strategy_register` 作为全局唯一锚点，加载时反推 `copy2` 入口与 `g_desc_off`，再用指纹校验确认 |
+| **写前四重值域校验** | 每处改写前连续校验字段值域，任一不符即 **fail-closed**（停写并把状态写进 `puc_stat`） |
+
+### 三、四个钩子分别改什么
+
+| 钩子 | 挂载点 | 作用 |
+|---|---|---|
+| `ladder_hook`（A） | `puc_strategy_get_data` | 把三方 PPS/UFCS 阶梯末档 `target_vbat` 从 4500mV 抬到 `LADDER_MV_MARGIN` 后的值（默认 4565mV），避免策略提前 curve exit 掉回 5V |
+| `full_hook`（B） | `vote` | 只对 `PPS_DISABLE` / `PPS_NOT_ALLOW` / `UFCS_DISABLE` / `UFCS_NOT_ALLOW` 四条 votable 撤销 `CHG_FULL_VOTER` / `CHG_FULL_COOL_VOTER` / `CHG_FULL_WARM_VOTER`，阻止低电流误判满充与 WARM 4130mV 满充锁死；**绝不触碰** `CHG_DISABLE` / `VOOC_DISABLE` / `BATT_TEMP` / `IBAT_OVER` 等安全 voter |
+| `warm_hook`（C） | 动态扫描 `oplus_ufcs_monitor_work` / `oplus_pps_monitor_work` | 把 WARM 门槛 44.0°C → 50.0°C，消除 44.5°C `SWITCH_TEMP_RANGE` 强退与 43.0°C `BATT_TEMP_VOTER` 重入锁死；保留原厂 51.0°C+ 过温强杀（靠 `over_high > 500` 校验） |
+| `pdo_hook`（D） | `oplus_chg_adsp_ufcs_pdo_set` 的 `return -1` 指令 | 自愈 UFCS ADSP PDO 就绪位死锁：ADSP 抢先回推时 `ufcs_power_ready` 被反写为 0 且永不复位，导致 UFCS 电流冻结到 CV 过压掉 5V；此钩子在确认 USB 在线且就绪位确为 0 时把它复位为 1 |
+
+### 四、结构体偏移的版本差异（适配的核心难点）
+
+`curve_desc` 的偏移 `g_desc_off` **每个小版本都不同**，源码里记录的实际值：
+
+| ColorOS 版本 | `g_desc_off` |
+|---|---|
+| C15 | `0x2f0` |
+| C16.0.5 | `0x310` |
+| C16.0.10 | `0x378` |
+| C17 | `0x378` |
+
+原版的处理方式：**不硬编码**，加载时通过 `puc2_strategy_register`（全部已知版本里都是唯一的 36 字节 GLOBAL 函数）做锚点，反推 `copy2` 入口地址与 `g_desc_off`，再用指纹校验（`cv_fingerprint()`）确认。校验不过就 `fail-closed`，状态写进 `puc_stat`。
+
+同时 `puc_strategy_get_data` 有**两份同名 LOCAL 实现**（v1/v2），所以必须靠锚点区分，不能只按名字。
+
+### 五、适配到新内核要做的事
+
+**前提**：需要 OnePlusOSS 对应分支的内核源码树
+- `android_kernel_common_oneplus_sm8750`
+- `android_kernel_oneplus_sm8750`
+
+**步骤**：
+
+```bash
+# 1) 取内核源码（示例路径，按你的实际内核分支调整）
+KT=/path/to/android_kernel_common_oneplus_sm8750-oneplus-sm8750_<你的分支>
+
+# 2) 用目标内核重新生成符号 CRC（关键！）
+#    cvchg.symvers 里是两个符号的 CRC：
+#      0xa65c6def  alt_cb_patch_nops
+#      0xdcb764ad  memset
+#    换内核后这两个 CRC 会变，必须从目标内核的 Module.symvers 里取
+
+# 3) 编译（LLVM=1 走 Clang）
+KT=$KT EXTRA_SYMVERS=./cvchg.symvers ./build.sh
+
+# 4) 产物部署到 bin/menghua_ace5pro_power_policy.ko
+```
+
+**编译要求**：`ARCH=arm64 LLVM=1 M=$BUILD KBUILD_EXTRA_SYMBOLS=$EXTRA_SYMVERS modules`
+
+**改完必须实机验证**：
+
+```bash
+uname -r                                   # 确认内核版本
+cat /sys/module/cvchg/parameters/puc_stat  # 应为 calls>0,pached,kprobe_ok=1,poisoned=0
+```
+
+`puc_stat` 的字段含义：`calls patched kprobe_ok poisoned ladder_src desc_off skipped skip_reason`
+- `desc_off` 会显示运行时解析出的实际偏移，可用来核对是否匹配你的版本
+- `skip_reason` 会说明 fail-closed 的原因
+
+**不需要重编 KO 的情况**：只改恒压目标、5A、亮屏限流、解容这些参数时，纯用户态逻辑就够了，不用动内核模块。
+
+### 六、能不能搞「通杀 KO」
+
+**已经有很好的基础**——按名挂载、动态偏移、指纹校验、fail-closed，这套设计本身就比硬编码地址的模块兼容性好得多。难度主要在以下几个方面：
+
+| 障碍 | 说明 | 可行解法 |
+|---|---|---|
+| **符号 CRC 绑定** | `insmod` 会校验 `Module.symvers` 里的 CRC，内核一换 CRC 就变，加载被拒 | ① 内置多版本 CRC 表；② `insmod --force` 强制加载（有风险）；③ 改成不依赖符号（`alt_cb_patch_nops` 是否可去除待验证） |
+| **锚点函数消失** | 新内核若删除/重命名 `puc2_strategy_register`，锚点失效 | 增加候选锚点列表 + 多指纹匹配 |
+| **指纹失效** | `warm_hook` / `pdo_hook` 靠指令序列指纹（`ldr + add/sub #10 + str`）定位，编译器换版本或优化等级变化会导致失配 | 收集更多内核镜像扩充指纹库；或用 kallsyms 直接解析 |
+| **结构体布局变化** | `curve_desc` / `puc_strategy` 若字段增删，即使偏移对上也可能读错 | 保持四重值域校验，任何不符即 fail-closed（安全性已有保障） |
+
+**我的判断**：做「通杀」是可行的，路子是——
+1. **扩大锚点与指纹库**（把已知的 C15/C16/C17 各子版本镜像都收进来，`pdo_hook` 已经做到 8/8 镜像验证，可以照这个思路扩展）
+2. **CRC 多版本兼容**（在 `insmod` 前用 `--force` 或改写加载逻辑）
+3. **所有写操作保持 fail-closed**（现在已经这样，不匹配就降级而不是乱写）
+
+但要注意：**这是一个「安全优先」的模块，宁可降级也不能写错节点**。所以通杀 KO 的目标应该是「尽可能多识别、识别不了就安静降级」，而不是「强行适配」。
+
+### 七、想适配的话，从哪开始
+
+1. **先确认你的内核是不是 `6.6.118` 系列** —— `uname -r`。是的话，直接就能用，无需任何改动
+2. **不是的话**，先跑一遍看降级是否可用：`cat /sys/module/cvchg/parameters/puc_stat` 和 `logs/menghua_ace5pro.log` 里的 `KO_SKIP` / `KO_HOOKS_DEGRADED`
+3. **想深入**：fork [`aapplle/op13-cvchg`](https://github.com/aapplle/op13-cvchg)，按第五节重编；把你的内核镜像/版本反馈到 issues，帮助扩充指纹库
+4. **需要帮助**：带上 `uname -r`、`puc_stat` 全文、`dmesg | grep cvchg`，以及你的机型与 ColorOS 版本
+
+---
+
 ## 模块文件结构
 
 ```text
