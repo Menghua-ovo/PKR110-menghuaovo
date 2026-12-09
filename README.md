@@ -15,7 +15,7 @@
 |---|---|---|
 | ⚡ **充电** | 闭环恒压充电 | `SETPOINT` 4300–4585 mV，PID 三参各 0–100 |
 | | 解锁 5A PPS 快充 | 原机上限 **3A / 约 33W**；解锁后 **5A / 约 55W**（`PPS_CAP_MAX` 500–5000 mA）—— **硬前提：需刷入修改版 dtbo** |
-| | 7A 公版 UFCS 快充 | 原机三方头限 33W；解锁后 `CAP_MAX=13700 mA` 不主动限制，由充电器协商，公版 UFCS 头实测约 **7A** —— **同样需刷入修改版 dtbo** |
+| | 公版 UFCS 7A 快充 | 原机三方头限 33W（约 3A）；解锁后 `CAP_MAX=13700 mA` 不主动限制，由充电器协商，公版 UFCS 头实测约 **7A** —— **需刷入修改版 dtbo**。官方原装 100W 头走私有 UFCS（约 11V/9.1A），模块同样接管、无需解锁 |
 | | 亮屏快充 | `BRIGHT_SCREEN_CAP_MAX` 亮屏上限 / `SCREEN_OFF_CAP_MAX` 息屏上限，接管 `WIRED_FCC` 投票，解除原厂亮屏 7~9W 限流 |
 | | 闭环温控 | `THERMAL_TARGET` 30.0–50.0 ℃；最低电流 300–2000 mA |
 | | 高温交还原厂 | `ENGAGE_MAX_TEMP` 35.0–50.0 ℃，带滞回恢复 |
@@ -48,13 +48,14 @@
 | 触控采样率 / 媒体音量 / ZRAM | ✅ | ✅ |
 | 实时功率曲线 / WebUI | ✅ | ✅ |
 | **PPS 跑到 5A** | ❌ **硬封顶 3A（约 33W）** | ✅ **5A（约 55W）** |
-| **UFCS 跑到 7A** | ❌ **原机限 33W（约 3A）** | ✅ **约 7A**（由充电器协商） |
+| **公版 UFCS 跑到 7A** | ❌ **原机限 33W（约 3A）** | ✅ **约 7A**（由充电器协商） |
+| 官方原装 100W 头 | ✅ 私有协议 9.1A 照常 | ✅ 模块同样接管 |
 | **SuperVOOC 提速** | ❌ | ✅ |
 
 
 > ### 🔗 配对项目：ace5pro-dtbo-tweaker
 >
-> **想解锁 5A PPS（5A）/ 7A UFCS / SuperVOOC 提速，必须刷这个 dtbo 工具。**
+> **想解锁 5A PPS / 公版 UFCS 7A / SuperVOOC 提速，必须刷这个 dtbo 工具。**（官方原装 100W 头本身是私有协议，不需要它）
 >
 > 👉 **<https://github.com/Menghua-ovo/ace5pro-dtbo-tweaker>**
 >
@@ -89,7 +90,7 @@
 | 有线快充 | 100W SUPERVOOC | 100W SUPERVOOC |
 | 三方 UFCS/PPS 原厂策略 | 非认证头最高 44W | **非认证头最高 33W（DT `curr_max_ma=3000` ≈ 3A）** |
 | 本模块 PPS 默认 | — | `PPS_CAP_MAX=5000mA`（**5A / 约 55W**）+ `PPS_55W_ENABLE=1`；已刷修改版 dtbo 时可稳定 5A；未刷时 5A 请求会被原厂电池过流保护（4400mA）与满充判据打断 |
-| 本模块 UFCS 默认 | — | `CAP_MAX=13700mA` 不主动限制，实际由充电器投票（公版 UFCS 头实测约 **7A**）；已刷修改版 dtbo 时不受原厂 33W 约束 |
+| 本模块 UFCS 默认 | — | `CAP_MAX=13700mA` 不主动限制，实际由充电器投票：**公版 UFCS 头约 7A**（需修改版 dtbo）；**官方原装 100W 头走私有 UFCS 约 11V/9.1A**，模块同样接管 |
 | 原厂 PPS 满充参考 | 三方组 4500mV | 原 DT `pps_full_normal_hw_vbat=4540mV`；修改版 dtbo 已改为 `sw/hw=4560/4580` |
 | 旁路供电 | 支持 | 支持 |
 | 内核 | 6.6.118 系列 | 6.6.118 系列（`PKR110_17.0.0.101` 实测通过） |
@@ -209,6 +210,13 @@
    - **UFCS（`charge_type=15`）**：默认目标 `SETPOINT=4560 mV`、`FV_TARGET=4560 mV`；接入高压门限 `6500 mV`（与 `BUS_DROP < 6000 mV` 保持 500 mV 滞回）。电流上限由 `min(adapter_power, cpa_power)`、11V 单调查表、`ADAPTER_IMAX_VOTER` 与 `CAP_MAX`（默认 `13700`）共同收敛：按充电器实际协商功率自适应；Ace 5 Pro 三方 33W 头通常约 `3.6A@9V`，不会因为 `CAP_MAX` 较大而超功率拉取。
    - **PPS（`charge_type=8`）**：默认目标 `PPS_SETPOINT=4550 mV`；`PPS_55W_ENABLE=1` 时上限 `min(CAP_MAX, PPS_CAP_MAX=5000 mA)`（**5A，约 55W**；原机 3A / 33W），并叠加原厂温度档：电池 `<41.0°C` 5000mA、`41.0–42.9°C` 3000mA、`>=43.0°C` 2000mA（40/42°C 滞回恢复）。`PPS_55W_ENABLE=0` 时模块把 PPS 硬封顶在 3000mA（3A，约 33W，即原机上限）。默认 `LADDER_HOOK_ENABLE=1`，把 DT 阶梯末档抬到 `eff_setpoint + LADDER_MV_MARGIN`（`4550+15=4565mV`，钳制 `<=FAILSAFE-5`）。
    - **5A PPS 的 dtbo 硬前提**：本机修改版 dtbo 已将 `oplus,curr_max_ma` 与 `pps_strategy_normal_current` 提至 `5000`、`pps_ibat_over_oplus/third` 提至 `6400`，并把 `pps_full_normal_sw/hw_vbat` 同步到 `4560/4580`（third 同值），否则模块 force 会被原厂满充判据和电池过流保护提前打断。**只刷模块不刷 DTBO 时，5A 开关不会真正生效**；修改版 dtbo 刷写与 AVB 风险见下文。模块开关只控制策略与运行期电流上限，不能替代 DTBO。
+   - **UFCS 的两条路线（公版 vs 官方私有）**：
+     - **官方原装 100W 头**：走 OPPO 私有 UFCS，约 `11V / 9.1A = 100W`。它同样落在 `charge_type=15`，所以**模块照常接管**——`UFCS_CURR` / `WIRED_FCC` 都能压，恒压目标与温控、过压保护全部生效。只是模块不会主动限制到 7A，原装头的 9.1A 由充电器自己给。
+     - **公版 UFCS（第三方通用协议）**：不受原厂私有协议约束，模块侧 `CAP_MAX=13700 mA` **不主动限制**，电流由 `min(adapter_power, cpa_power)`、11V 单调查表与 `ADAPTER_IMAX_VOTER` 共同收敛，公版头实测约 **7000 mA（7A）**。
+     - **两者的共同前提**：原厂三方策略把 `curr_max_ma` 限在 `3000`（约 3A / 33W），**不解锁修改版 dtbo 就跑不起来**。原装 100W 头本身是认证协议所以不受此限，公版头必须靠 dtbo 放开。
+     - 高电流下**温度先成为瓶颈**：`THERMAL_TARGET` 与高温交还原厂逻辑对两条路线都生效，实际功率视电池温度与 SOC 而定。
+     - 支持 7A 公版的前提：充电器支持 UFCS 且能输出对应电流、线材为 5A/6A 规格以上、电池温度足够低。
+
    - **SVOOC（`14`）/ PD（`6`）/ 未知功率**：主控直接旁路交还原厂，不写入 `VOOC_CURR` / `WIRED_FCC` / `WIRED_ICL`。
    - **系统旁路充电（ColorOS PLC）自动让渡**：主控实时监测 `/sys/class/oplus_chg/common/plc`（缺节点时回退检查 `WIRED_CHARGING_DISABLE` 的 `PLC_VOTER`）；一旦检测到系统/游戏助手开启旁路供电（`status=3 enable` 或 `4 wait`），立即释放全部强控 votable（避免 `force_active=1` 覆盖内核 `PLC_VOTER`）、关闭 4 个内核钩子，完整交还原厂；内置 180s Watchdog（`status=5 timeout -> 3`）续期防抖，关闭旁路后连续确证退出即平滑恢复接管。
    - **三协议开关（`UFCS_ENABLE` / `VOOC_ENABLE` / `PPS_ENABLE`）**：对应控制 `{UFCS,VOOC,PPS}_DISABLE` 节点，切换后需**物理重新拔插充电器**生效；三者禁止同时关闭（前后端均拦截，运行期兜底恢复 `PPS_ENABLE=1`）。
