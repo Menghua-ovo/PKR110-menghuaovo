@@ -1,6 +1,6 @@
 # 梦华 Ace 5 Pro 工具箱（Menghua Tool for Ace 5 Pro / MHT）
 
-- **当前版本**：`V2.1.0`（`versionCode=20100`）
+- **当前版本**：`V2.1.1`（`versionCode=20101`）
 - **适用环境**：一加 Ace 5 Pro（`PKR110` / ColorOS 15–17 / KernelSU & Magisk）
 - **作者**：酷安@使一颗心免于哀伤_ / GitHub@Menghua-ovo
 - **致谢**：恒压充电部分基于 [`aapplle/op13-cvchg`](https://github.com/aapplle/op13-cvchg)（原作者 `aapplle`，GPL-2.0）适配；Ace 5 Pro 适配、功率曲线与充电监控、亮屏快充、解容、触控按应用切换、媒体音量、ZRAM、2% 防省电及后续维护由 [酷安@使一颗心免于哀伤_](https://www.coolapk.com/u/2890594) / [GitHub@Menghua-ovo](https://github.com/Menghua-ovo) 完成。
@@ -111,7 +111,7 @@
 
 > **一加 Ace 5 Pro 适配说明（必读）**
 > - 本包默认按 Ace 5 Pro 性能档配置：UFCS 目标 `4560mV`、PPS 目标 `4550mV`、`FAILSAFE=4575mV`、`PPS_CAP_MAX=5000mA`、温控目标 `50.0°C`。
-> - **解锁 5A PPS**：原机上限 **3A（约 33W）**；`PPS_55W_ENABLE=1`（键名沿用历史，实际含义是「放开 5A」）时模块允许 PPS 请求 5000mA（**5A，约 55W**），并按原厂温度档限流：电池 `<41.0°C` 5000mA、`41.0–42.9°C` 3000mA、`>=43.0°C` 2000mA；关闭开关则硬封顶 3000mA（约 33W）。**解锁 5A PPS 的硬前提是已刷入修改版 dtbo**（`pps_ibat_over_*=6400`、`pps_full_normal_*_vbat=4560/4580`，并放开 PPS 侧 `curr_max_ma`）。只刷模块时，5A 请求会被原厂 `pps_ibat_over_*`（4400mA）与 `pps_full_normal_*`（4500/4540mV）提前打断，无法稳定 5A。
+> - **解锁 5A PPS**：原机上限 **3A（约 33W）**；`PPS_5A_ENABLE=1` 时模块允许 PPS 请求 5000mA（**5A，约 55W**），并按原厂温度档限流：电池 `<41.0°C` 5000mA、`41.0–42.9°C` 3000mA、`>=43.0°C` 2000mA；关闭开关则硬封顶 3000mA（约 33W）。**解锁 5A PPS 的硬前提是已刷入修改版 dtbo**（`pps_ibat_over_*=6400`、`pps_full_normal_*_vbat=4560/4580`，并放开 PPS 侧 `curr_max_ma`）。只刷模块时，5A 请求会被原厂 `pps_ibat_over_*`（4400mA）与 `pps_full_normal_*`（4500/4540mV）提前打断，无法稳定 5A。
 > - `bin/menghua_ace5pro_power_policy.ko` 源自一加 13（`PJZ110`）的 `6.6.118-4k` 构建，已在本机 Ace 5 Pro `6.6.118-android15-8-g9bc34d5b0c79-abogki537459655-4k`（`PKR110_17.0.0.101(CN01)`）实测加载成功，`puc_stat` 的 `kprobe_ok=1`、`poisoned=0`，full/ladder/warm/pdo 四类钩子可用。`service.sh` 闸门为 `6.6.118*`，加载后再以 `puc_stat` 判定；其他内核或探针异常会自动降级为纯用户态控充。
 > - **解容（关机 / 截止电压）**：通过 `/proc/oplus-votable/{GAUGE_SHUTDOWN_VOLTAGE,GAUGE_TERM_VOLTAGE,TARGET_SHUTDOWN_VOLTAGE,TARGET_TERM_VOLTAGE}` 分别写入 `force_val` + `force_active=1`，覆盖原厂 3.1V 投票。`GAUGE_SHUTDOWN_VOLTAGE`（软件关机）与 `GAUGE_TERM_VOLTAGE`（电量计截止）是两个独立可调值，默认均 `2800mV`，下限建议不低于 `2500mV`；`SHUTDOWN_ENABLE=0`、停服或卸载时自动清除 force 恢复原厂。
 > - 无可用 `menghua_ace5pro_power_policy.ko` 时仍保留纯用户态控充：UFCS/PPS 恒压调流、闭环温控、50°C 高温退回、旁路让渡、协议开关、WebUI 与曲线记录；此时自动关闭 5A、把 PPS 压到 `4480mV/3000mA`、UFCS 压到 `<=4500mV`、温控压到 `43.0°C`，不会阻塞充电或写坏原厂节点。
@@ -126,7 +126,7 @@
 | 电池 | 2×3000mAh / 7.64V / 6000mAh 等效 | 2×3050mAh / 7.66V / 6100mAh 等效 |
 | 有线快充 | 100W SUPERVOOC | 100W SUPERVOOC |
 | 三方 UFCS/PPS 原厂策略 | 非认证头最高 44W | **PPS 3A（约 33W）/ 公版 UFCS 约 5A** |
-| 本模块 PPS 默认 | — | `PPS_CAP_MAX=5000mA`（**5A / 约 55W**）+ `PPS_55W_ENABLE=1`；原机 3A，已刷修改版 dtbo 后可稳定 5A |
+| 本模块 PPS 默认 | — | `PPS_CAP_MAX=5000mA`（**5A / 约 55W**）+ `PPS_5A_ENABLE=1`；原机 3A，已刷修改版 dtbo 后可稳定 5A |
 | 本模块 UFCS 默认 | — | `CAP_MAX=13700mA` 不主动封顶，但**修改版 dtbo 只放开了 PPS，UFCS 侧原厂限制仍在**，公版 UFCS 实际按原机水平运行；**官方原装 100W 头走私有 UFCS 约 11V/9.1A**，模块照常接管 |
 | 原厂 PPS 满充参考 | 三方组 4500mV | 原 DT `pps_full_normal_hw_vbat=4540mV`；修改版 dtbo 已改为 `sw/hw=4560/4580` |
 | 旁路供电 | 支持 | 支持 |
@@ -170,7 +170,7 @@
   进入系统后用 `adb shell su -c 'dd if=/sdcard/dtbo_a_stock_signed.img of=/dev/block/by-name/dtbo_a'` 也可恢复（写前确认槽位）。
 - **B 槽**：`dtbo_b_final_data.img` 为同规则数据镜像，需按当前槽位签名后刷入；跨槽 OTA/切槽前务必确认目标槽 DTBO 与期望一致。
 - **验证生效**：`adb shell su -c 'dmesg | grep -E "normal_current|pps_ibat_over|pps_full_normal"'` 应看到 `normal_current=5000`、`pps_ibat_over_oplus/third=6400`、`pps_full_normal_*_vbat=4560/4580`。
-- **回滚安全**：模块侧 `PPS_55W_ENABLE=0` 可立即把 PPS 封顶 3000mA；即使 DTBO 保留 5A 能力，不开启开关也不会主动请求 5A。
+- **回滚安全**：模块侧 `PPS_5A_ENABLE=0` 可立即把 PPS 封顶 3000mA；即使 DTBO 保留 5A 能力，不开启开关也不会主动请求 5A。
 
 ---
 
@@ -245,7 +245,7 @@
 
 1. **协议分工与功率封顶**
    - **UFCS（`charge_type=15`）**：默认目标 `SETPOINT=4560 mV`、`FV_TARGET=4560 mV`；接入高压门限 `6500 mV`（与 `BUS_DROP < 6000 mV` 保持 500 mV 滞回）。电流上限由 `min(adapter_power, cpa_power)`、11V 单调查表、`ADAPTER_IMAX_VOTER` 与 `CAP_MAX`（默认 `13700`）共同收敛：按充电器实际协商功率自适应；Ace 5 Pro 三方 33W 头通常约 `3.6A@9V`，不会因为 `CAP_MAX` 较大而超功率拉取。
-   - **PPS（`charge_type=8`）**：默认目标 `PPS_SETPOINT=4550 mV`；`PPS_55W_ENABLE=1` 时上限 `min(CAP_MAX, PPS_CAP_MAX=5000 mA)`（**5A，约 55W**；原机 3A / 约 33W），并叠加原厂温度档：电池 `<41.0°C` 5000mA、`41.0–42.9°C` 3000mA、`>=43.0°C` 2000mA（40/42°C 滞回恢复）。`PPS_55W_ENABLE=0` 时模块把 PPS 硬封顶在 3000mA（**3A，约 33W，即原机水平**）。默认 `LADDER_HOOK_ENABLE=1`，把 DT 阶梯末档抬到 `eff_setpoint + LADDER_MV_MARGIN`（`4550+15=4565mV`，钳制 `<=FAILSAFE-5`）。
+   - **PPS（`charge_type=8`）**：默认目标 `PPS_SETPOINT=4550 mV`；`PPS_5A_ENABLE=1` 时上限 `min(CAP_MAX, PPS_CAP_MAX=5000 mA)`（**5A，约 55W**；原机 3A / 约 33W），并叠加原厂温度档：电池 `<41.0°C` 5000mA、`41.0–42.9°C` 3000mA、`>=43.0°C` 2000mA（40/42°C 滞回恢复）。`PPS_5A_ENABLE=0` 时模块把 PPS 硬封顶在 3000mA（**3A，约 33W，即原机水平**）。默认 `LADDER_HOOK_ENABLE=1`，把 DT 阶梯末档抬到 `eff_setpoint + LADDER_MV_MARGIN`（`4550+15=4565mV`，钳制 `<=FAILSAFE-5`）。
    - **5A PPS 的 dtbo 硬前提**：本机修改版 dtbo 已将 `oplus,curr_max_ma` 与 `pps_strategy_normal_current` 提至 `5000`、`pps_ibat_over_oplus/third` 提至 `6400`，并把 `pps_full_normal_sw/hw_vbat` 同步到 `4560/4580`（third 同值），否则模块 force 会被原厂满充判据和电池过流保护提前打断。**只刷模块不刷 DTBO 时，5A 开关不会真正生效**；修改版 dtbo 刷写与 AVB 风险见下文。模块开关只控制策略与运行期电流上限，不能替代 DTBO。
    - **UFCS 说明（公版 vs 官方私有）**：
      - **官方原装 100W 头**：走 OPPO 私有 UFCS，约 `11V / 9.1A = 100W`。它落在 `charge_type=15`，所以**模块照常接管**——`UFCS_CURR` / `WIRED_FCC` 都能压，恒压目标与温控、过压保护全部生效。模块不会主动限制电流，9.1A 由充电器自己给。
@@ -430,7 +430,7 @@ cat /sys/module/cvchg/parameters/puc_stat  # 应为 calls>0,pached,kprobe_ok=1,p
 
 ```text
 梦华 Ace 5 Pro 工具箱/
-├── module.prop         # 模块元信息（梦华 Ace 5 Pro 工具箱 / V2.1.0 / versionCode=20100 / banner）
+├── module.prop         # 模块元信息（梦华 Ace 5 Pro 工具箱 / V2.1.1 / versionCode=20101 / banner）
 ├── banner_custom.jpg   # SukiSU 管理器横幅图
 ├── customize.sh        # 安装权限设置；覆盖升级保留 menghua_ace5pro.conf 与 logs/；合并移除旧模块（触控/音量/ZRAM/解容辅助 DTBO）；生成 system.prop
 ├── service.sh          # 开机自启守护（进程表+锁双防双开、日志轮转、充电主控与触控循环保活、ZRAM 一次性应用、2% 防省电守护）
@@ -464,13 +464,13 @@ cat /sys/module/cvchg/parameters/puc_stat  # 应为 calls>0,pached,kprobe_ok=1,p
 | 协议开关 | `UFCS_ENABLE` | `1` | `0` / `1`（与下两项不可同时为 `0`，拔插生效） |
 | 协议开关 | `VOOC_ENABLE` | `1` | `0` / `1`（`1` 时 SVOOC 交还原厂；`0` 禁用 SVOOC） |
 | 协议开关 | `PPS_ENABLE` | `1` | `0` / `1`（三协议不可全关） |
-| 5A PPS | `PPS_55W_ENABLE` | `1` | `0` / `1`（键名沿用历史；开启=3A 放开到 5A，PPS 上限 5000mA 并按温度档限流；关闭=硬封顶 3000mA 即原机水平。dtbo 是硬前提） |
+| 5A PPS | `PPS_5A_ENABLE` | `1` | `0` / `1`（开启=3A 放开到 5A，PPS 上限 5000mA 并按温度档限流；关闭=硬封顶 3000mA 即原机水平。dtbo 是硬前提。旧键 `PPS_55W_ENABLE` 自动迁移） |
 | 闭环温控 | `THERMAL_TARGET` | `500` | `300..500`（`0.1°C`，默认 `50.0°C`；无 ko 时运行期压到 `430`=`43.0°C`） |
 | 闭环温控 | `DERATE_FLOOR_MA` | `910` | `300..2000`（mA，温控最低电流天花板） |
 | 高温交还 | `ENGAGE_MAX_TEMP` | `500` | `350..500`（`0.1°C`，达到即交还原厂） |
 | 高温交还 | `ENGAGE_RESUME_TEMP` | `480` | `300..< ENGAGE_MAX_TEMP`（滞回恢复门限） |
 | 电流上限 | `CAP_MAX` | `13700` | `500..13700`（mA，全局上限；UFCS 也受此限，但实际由充电器投票决定，公版 UFCS 头约 7000mA） |
-| 电流上限 | `PPS_CAP_MAX` | `5000` | `500..5000`（mA，PPS 请求上限；实际还受 `PPS_55W_ENABLE` 与电池温度档约束） |
+| 电流上限 | `PPS_CAP_MAX` | `5000` | `500..5000`（mA，PPS 请求上限；实际还受 `PPS_5A_ENABLE` 与电池温度档约束） |
 | 起始爬升 | `RAMP_COARSE_MA` | `500` | `0..2000`（mA/拍，`0` 表示关闭粗调爬升） |
 | 起始爬升 | `RAMP_COARSE_BELOW_PCT` | `85` | `0..100`（`%`，低于 cap 此比例且端压距目标 >120 mV 走粗调） |
 | 恒压目标 | `SETPOINT` | `4560` | `4300..4585`（mV，UFCS 目标单芯电压；无 ko 时运行期压到 <=4500） |
@@ -511,7 +511,7 @@ cat /sys/module/cvchg/parameters/puc_stat  # 应为 calls>0,pached,kprobe_ok=1,p
 
 ## 安装、日志与 WebUI 操作
 
-1. **安装 / 覆盖升级**：在 KernelSU 或 Magisk 管理器中刷入 `ace5pro-menghua-tool-V2.1.0.zip` 并重启。覆盖升级自动保留已有 `menghua_ace5pro.conf` 与 `logs/`（自动清理旧瞬态锁与状态文件）。**安装脚本会自动迁移旧 `pkr110_menghuaovo` 与更早 `cvchg` 的配置、日志与 CSV，并移除旧模块；若检测到独立触控模块 `OPlusTouchOptimize_ACE5P`，会先合并其 `touch.conf` 采样率设置再移除，避免双服务。** 解锁 5A PPS 另需先刷入修改版 dtbo。
+1. **安装 / 覆盖升级**：在 KernelSU 或 Magisk 管理器中刷入 `ace5pro-menghua-tool-V2.1.1.zip` 并重启。覆盖升级自动保留已有 `menghua_ace5pro.conf` 与 `logs/`（自动清理旧瞬态锁与状态文件）。**安装脚本会自动迁移旧 `pkr110_menghuaovo` 与更早 `cvchg` 的配置、日志与 CSV，并移除旧模块；若检测到独立触控模块 `OPlusTouchOptimize_ACE5P`，会先合并其 `touch.conf` 采样率设置再移除，避免双服务。** 解锁 5A PPS 另需先刷入修改版 dtbo。
 2. **日志与历史记录**：
    - 运行日志：`/data/adb/modules/menghua_ace5pro/logs/menghua_ace5pro.log`（超过 512KB 自动轮转，固定保留 3 份：`menghua_ace5pro.log`、`.1`、`.2`）。
    - 会话记录：`logs/menghua_ace5pro-run-<epoch>.csv`（历史会话自动压缩为 `.csv.gz` 并**永久保留**，不会自动删除；可在 WebUI 总览卡片、会话列表或详情弹窗中手动删除，正在写入的当前会话受保护禁止误删）。
@@ -523,9 +523,9 @@ cat /sys/module/cvchg/parameters/puc_stat  # 应为 calls>0,pached,kprobe_ok=1,p
    - 若内核不是 `6.6.118*` 或 `puc_stat` 异常，日志会出现 `KO_SKIP`/`KO_UNAVAILABLE`/`KO_HOOKS_DEGRADED`，模块自动降级为 `PPS 4480mV / UFCS <=4500mV / 温控 <=43.0°C`，不影响正常充电。
    - 解容：`cat /proc/oplus-votable/GAUGE_SHUTDOWN_VOLTAGE/status` 与 `GAUGE_TERM_VOLTAGE/status` 的 `effective` 行都应显示 `DEBUG_FORCE_CLIENT ... v=2800`（或你设定的值）；两者可不同。关闭 `SHUTDOWN_ENABLE` 后应恢复原厂 `3100` 投票。
    - 触控：`cat /data/adb/modules/menghua_ace5pro/logs/.touch_state` 应显示 `available=1 enabled=1 rate=360 applied=1`；`/odm/bin/touchHidlTest -c ro 0 182` 应返回配置采样率（如 `360`）；`grep 24811 /proc/mounts` 应看到 bind mount 或 overlay。关闭 `TOUCH_ENABLE` 后应恢复 `120`，且下次开机不再挂载 XML。
-   - PPS 5A：先在 WebUI 开启「5A PPS 策略」，使用支持 5A PPS PDO 的充电器，在电池 `<41°C`、SOC 较低时观察 `PPS_CURR/effective` 与 `LAST_TARGET_MA` 应接近 `5000`，日志出现 `CAP proto=8 ... pps_cap=5000 pps_55w=1`，且 `dmesg` 中 `normal_current=5000`、`pps_ibat_over_oplus/third=6400`、`pps_full_normal_*_vbat=4560/4580`。若未刷 dtbo，5A 请求会被 `PPS_ERR_IBAT_OVER` 或原厂 4500/4540mV 满充判据打断，停在原机 3A 水平。
-   - 5A 关闭时：`PPS_55W_ENABLE=0` 后日志 `CAP ... pps_cap=3000 pps_55w=0`，实际请求上限回落到 3000mA（3A / 33W，即原机水平）。
-    - WebUI 总览应显示 `梦华 Ace 5 Pro 工具箱`、版本 `V2.1.0`，并正确显示钩子/解容电压/协议/触控/亮屏限流状态。
+   - PPS 5A：先在 WebUI 开启「5A PPS 策略」，使用支持 5A PPS PDO 的充电器，在电池 `<41°C`、SOC 较低时观察 `PPS_CURR/effective` 与 `LAST_TARGET_MA` 应接近 `5000`，日志出现 `CAP proto=8 ... pps_cap=5000 pps_5a=1`，且 `dmesg` 中 `normal_current=5000`、`pps_ibat_over_oplus/third=6400`、`pps_full_normal_*_vbat=4560/4580`。若未刷 dtbo，5A 请求会被 `PPS_ERR_IBAT_OVER` 或原厂 4500/4540mV 满充判据打断，停在原机 3A 水平。
+   - 5A 关闭时：`PPS_5A_ENABLE=0` 后日志 `CAP ... pps_cap=3000 pps_5a=0`，实际请求上限回落到 3000mA（3A / 33W，即原机水平）。
+    - WebUI 总览应显示 `梦华 Ace 5 Pro 工具箱`、版本 `V2.1.1`，并正确显示钩子/解容电压/协议/触控/亮屏限流状态。
     - 媒体音量：改档并重启后 `adb shell getprop ro.config.media_vol_steps` 应等于「总档位 − 1」；设为 `0`（不覆盖）时模块目录下不应存在 `system.prop`。
     - ZRAM：开启后 `cat /sys/block/zram0/disksize` 应等于配置容量（字节），`cat /sys/block/zram0/comp_algorithm` 中 `[]` 括起的应为配置算法，`/proc/swaps` 中 `zram0` 应已挂载。
 
@@ -543,6 +543,6 @@ cat /sys/module/cvchg/parameters/puc_stat  # 应为 calls>0,pached,kprobe_ok=1,p
   - **安装**：升级时保留 `touch_rules.conf`（按应用规则）与 `app_names.conf`（应用名称）。
 - **`V2.0.0`（`versionCode=20000`，四页 WebUI 与双风格版）**：① WebUI 重构为四页导航（状态 / 配置 / 诊断 / 设置）；② 状态页新增实时功率曲线（240 点/10 分钟，复用现有轮询）与电池卡片（实时状态 + 健康度，含「全部数据」弹层）；③ 状态页按语义重新分类为模块状态 / 电池 / 充电 / 温控，消除同一数据多处重复；④ 新增双界面风格 `MIUIX`（默认）与 `Material 3`，各含亮暗双版本，风格与亮暗独立调节并持久化；⑤ 新增自定义强调色（6 色块 + 取色器 + `#RRGGBB` 输入 + 重置），双风格通用，派生色由 CSS `color-mix()` 按主题计算；⑥ 视觉规范改为小圆角（12/8px）+ 纯色容器，去掉装饰性渐变与毛玻璃，卡片内不再嵌套小卡（遥测格用竖分隔线、状态磁贴用左侧色条）；⑦ 底栏改为形态统一的悬浮液态玻璃胶囊（320dp / 64dp / 全圆角 / blur 30px，双风格仅覆盖配色）+ 返回顶部按钮；⑧ 新增媒体音量总阶数（15/30/50 或 5–100）与 ZRAM 内存压缩（压缩算法自动检测 + 容量预设/自定义，开机一次性接管）；⑨ 新增 2% 防超级省电（默认关闭）；⑩ 安装脚本自动合并并移除独立音量模块、独立内存压缩模块与解容辅助模块；⑪ 集成模块管理器横幅；⑫ 外链改为优先唤起本机应用；⑬ 诊断页移除重复的曲线预览图，改为入口按钮。
 - **`V1.1.0`（`versionCode=10100`，MHT 品牌与触控整合版）**：① 仓库更名为 `ace5pro-menghua-tool`，模块 ID 改为 `menghua_ace5pro`，显示名统一为「梦华 Ace 5 Pro 工具箱（Menghua Tool for Ace 5 Pro / MHT）」；② 内部脚本、配置、日志、CSV、锁文件、状态文件与 WebUI 品牌/路径全部改为 `menghua_ace5pro_*`；③ 集成 `touch_policy`：4 个触控 XML 开机 bind mount（失败回退 overlayfs）、采样率 120/240/360Hz 与 60–1000Hz 自定义、WebUI 触控卡片与状态；④ 安装脚本迁移旧 `pkr110_menghuaovo`/`cvchg` 配置与历史记录，并合并/移除独立触控模块；⑤ 保留 5A PPS、4560mV 性能档、2.8V 关机、智能温控与旁路让渡。
-- **`V1.0.0`（`versionCode=10000`，`PKR110-menghuaovo` 首个发布版）**：① 显示名、WebUI、README、安装提示统一为 `PKR110-menghuaovo`，作者 `酷安@使一颗心免于哀伤_ / GitHub@Menghua-ovo`，模块 ID/路径为 `pkr110_menghuaovo`，并自动迁移旧 `cvchg` 配置与历史记录；② 实机验证 5A PPS：配套 DTBO 将 `curr_max_ma/pps_strategy_normal_current` 提至 `5000`、`pps_ibat_over_*` 提至 `6400`、`pps_full_normal_*_vbat` 同步 `4560/4580`，模块新增 `PPS_55W_ENABLE` 开关并叠加原厂 41/43°C 温度档；③ 默认包络 `SETPOINT=4560mV`、`PPS_SETPOINT=4550mV`、`FAILSAFE=4575mV`、`THERMAL_TARGET=50.0°C`；④ 2.8V 关机/终止电压改为 WebUI 明确开关，固定 `2800mV`；⑤ 删除壳温注入、Timer Reset 参数、旁路强制 Buck 与无关进阶项；⑥ WebUI 修正 `PPS_CAP_MAX` 上限为 5000，新增 5A 状态徽标与 `PPS_CAP_EFF` 显示。
+- **`V1.0.0`（`versionCode=10000`，`PKR110-menghuaovo` 首个发布版）**：① 显示名、WebUI、README、安装提示统一为 `PKR110-menghuaovo`，作者 `酷安@使一颗心免于哀伤_ / GitHub@Menghua-ovo`，模块 ID/路径为 `pkr110_menghuaovo`，并自动迁移旧 `cvchg` 配置与历史记录；② 实机验证 5A PPS：配套 DTBO 将 `curr_max_ma/pps_strategy_normal_current` 提至 `5000`、`pps_ibat_over_*` 提至 `6400`、`pps_full_normal_*_vbat` 同步 `4560/4580`，模块新增 `PPS_5A_ENABLE` 开关并叠加原厂 41/43°C 温度档；③ 默认包络 `SETPOINT=4560mV`、`PPS_SETPOINT=4550mV`、`FAILSAFE=4575mV`、`THERMAL_TARGET=50.0°C`；④ 2.8V 关机/终止电压改为 WebUI 明确开关，固定 `2800mV`；⑤ 删除壳温注入、Timer Reset 参数、旁路强制 Buck 与无关进阶项；⑥ WebUI 修正 `PPS_CAP_MAX` 上限为 5000，新增 5A 状态徽标与 `PPS_CAP_EFF` 显示。
 
 - **V1.0.0 之前的演进**（摘要）：v1.24.x 系列聚焦三方 PPS/UFCS 稳定性——修复 `FAILSAFE` 误锁存、旁路供电让渡、WARM 温区改写（44→50°C）、UFCS PDO 就绪位自愈、电量计冻读与 `BUS_DROP` 防抖；v1.9–v1.15 移除三点折线与无效 APDO 学习，转向闭环温控与 `CAP_MAX` 统一封顶；v1.5–v1.6 引入 `vote` / `puc_strategy_get_data` 双 kprobe 与 `RAMP_COARSE_MA` 起始粗调。完整历史见 git log。

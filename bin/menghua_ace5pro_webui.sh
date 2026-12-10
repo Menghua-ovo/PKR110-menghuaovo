@@ -223,7 +223,7 @@ cmd_status() {
     local vbat_mv=0 ibat_ma=0 ui_soc=0 batt_soc=0 batt_temp=0 shell_temp=0 blog_ok=0
     local online=0 chgtype=0 vbus_mv=0 _ibus=0 _fv=0 _fcc=0 _icl=0 _mmi=1 batt_rm=0 batt_fcc=0 batt_soh=0 _aid=""
     local adp_pw=0 cpa_pw=0 dyn_cap=0 dyn_ceil="" pack_mw=0 ibat_abs=0
-    local pps_55w=0 pps_base=0 pps_cap_eff=0
+    local pps_5a=0 pps_base=0 pps_cap_eff=0
     local th_t="" th_pred="" th_ith="" _th_rest=""
     local st_loaded=0 st_phase="" st_engaged=0 st_cv_only=0 st_target_ma="" st_ceiling_ma="" st_thermal_pred="" st_timer_count="" st_drop_count=0
     local ufcs_dis_act=0 ufcs_dis_val=0 vooc_dis_act=0 vooc_dis_val=0 pps_dis_act=0 pps_dis_val=0
@@ -343,9 +343,9 @@ EOF
 
     cap_for_proto "$chgtype" "$adp_pw" "$cpa_pw" "$CAP_MAX" "$PPS_CAP_MAX" || true
     dyn_cap=${_proto_cap:-0}
-    pps_55w=${PPS_55W_ENABLE:-1}
-    [ "$ko_fb" = "1" ] && pps_55w=0
-    if [ "$pps_55w" = "1" ]; then pps_base=$PPS_CAP_MAX; else pps_base=3000; fi
+    pps_5a=${PPS_5A_ENABLE:-1}
+    [ "$ko_fb" = "1" ] && pps_5a=0
+    if [ "$pps_5a" = "1" ]; then pps_base=$PPS_CAP_MAX; else pps_base=3000; fi
     [ "$pps_base" -gt 5000 ] && pps_base=5000
     pps_cap_limit "$batt_temp" "$pps_base" 0
     pps_cap_eff=$_pps_cap_limit
@@ -562,7 +562,7 @@ echo "EFF_GAUGE_TERM_VOLTAGE=${GAUGE_TERM_VOLTAGE:-2800}"
     echo "ADAPTER_POWER=$adp_pw"
     echo "DYN_CAP=$dyn_cap"
     echo "DYN_CEILING=$dyn_ceil"
-    echo "PPS_55W_ENABLE=$pps_55w"
+    echo "PPS_5A_ENABLE=$pps_5a"
     echo "PPS_CAP_EFF=$pps_cap_eff"
     echo "THERMAL_PRED=${th_pred:-}"
     echo "UFCS_DIS_ACTIVE=$ufcs_dis_act"
@@ -582,7 +582,7 @@ echo "EFF_GAUGE_TERM_VOLTAGE=${GAUGE_TERM_VOLTAGE:-2800}"
     echo "CFG_UFCS_ENABLE=$UFCS_ENABLE"
     echo "CFG_VOOC_ENABLE=$VOOC_ENABLE"
     echo "CFG_PPS_ENABLE=$PPS_ENABLE"
-    echo "CFG_PPS_55W_ENABLE=$PPS_55W_ENABLE"
+    echo "CFG_PPS_5A_ENABLE=$PPS_5A_ENABLE"
     echo "CFG_FULL_HOOK_ENABLE=$FULL_HOOK_ENABLE"
     echo "CFG_LADDER_HOOK_ENABLE=$LADDER_HOOK_ENABLE"
     echo "CFG_CAP_MAX=$CAP_MAX"
@@ -836,7 +836,7 @@ cmd_set_conf() {
     webui_lock_acquire || { printf 'RESULT=err\nCODE=lock_busy\nERR=lock_busy\n'; return 1; }
 
     conf_parse_file "$CONF"
-    local old_ufcs=$UFCS_ENABLE old_vooc=$VOOC_ENABLE old_pps=$PPS_ENABLE old_pps55=$PPS_55W_ENABLE
+    local old_ufcs=$UFCS_ENABLE old_vooc=$VOOC_ENABLE old_pps=$PPS_ENABLE old_pps5a=$PPS_5A_ENABLE
     local old_shutdown_en=$SHUTDOWN_ENABLE old_shutdown_v=${GAUGE_SHUTDOWN_VOLTAGE:-2800} old_shutdown_t=${GAUGE_TERM_VOLTAGE:-2800}
     local old_low_batt=$LOW_BATT_HOLD_ENABLE
     local old_touch_en=$TOUCH_ENABLE old_touch_rate=$TOUCH_RATE

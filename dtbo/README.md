@@ -1,9 +1,9 @@
 # DTBO
 
-本目录只放 55W PPS 的 DTBO 补丁工具与说明，不包含任何分区镜像。
+本目录只放 5A PPS 与屏幕 OC 的 dtbo 补丁工具与说明，不包含任何分区镜像。
 
-完整的 55W 说明、AVB 风险与恢复命令见仓库根目录 `README.md` 的
-「55W DTBO 前置条件、AVB 与恢复」一节。
+完整的 dtbo 说明、AVB 风险与恢复命令见仓库根目录 `README.md` 的
+「dtbo 前置条件、AVB 与恢复」一节。
 
 ## 需要禁用 AVB 吗？
 
@@ -13,7 +13,7 @@
 - Bootloader 已解锁，允许刷入自定义签名镜像。
 - DTBO 已用设备端 `obk` 以自定义 AVB key 重签，镜像自身 AVB footer/hash 自洽。
 - 当前固件顶层 `vbmeta_a` 不包含 DTBO hash，不会触发 vbmeta 链校验失败。
-- A 槽镜像已实机刷入并正常开机，`dmesg` 已确认 55W 参数生效。
+- A 槽镜像已实机刷入并正常开机，`dmesg` 已确认 5A 参数生效。
 
 仅适用于 `PKR110_17.0.0.101(CN01)`。其他固件请先确认顶层 `vbmeta` 是否包含
 DTBO hash；Bootloader 必须保持解锁，OTA 前恢复原厂 DTBO，B 槽需按相同流程重签。

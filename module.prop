@@ -1,7 +1,7 @@
 id=menghua_ace5pro
 name=梦华 Ace 5 Pro 工具箱
-version=V2.1.0
-versionCode=20100
+version=V2.1.1
+versionCode=20101
 author=酷安@使一颗心免于哀伤_ / GitHub@Menghua-ovo
 description=梦华工具箱😋为一加 Ace 5 Pro（PKR110）提供各种功能：恒压充电、解锁 5A PPS 快充、亮屏快充、实时功率曲线、解容双电压独立可调、触控采样率多档与按应用切换、媒体音量阶数、ZRAM 压缩、2% 防超级省电、多页 WebUI 双风格；解锁 5A 需刷修改版 dtbo
 banner=banner_custom.jpg

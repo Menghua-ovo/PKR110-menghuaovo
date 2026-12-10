@@ -1227,7 +1227,7 @@
     d.CFG_PPS_ENABLE  = d.CFG_PPS_ENABLE  === "0" ? "0" : "1";
     d.CFG_FULL_HOOK_ENABLE   = d.CFG_FULL_HOOK_ENABLE   === "1" ? "1" : "0";
     d.CFG_LADDER_HOOK_ENABLE = d.CFG_LADDER_HOOK_ENABLE === "1" ? "1" : "0";
-    d.CFG_PPS_55W_ENABLE     = d.CFG_PPS_55W_ENABLE     === "0" ? "0" : "1";
+    d.CFG_PPS_5A_ENABLE     = d.CFG_PPS_5A_ENABLE     === "0" ? "0" : "1";
     d.CFG_SHUTDOWN_ENABLE    = d.CFG_SHUTDOWN_ENABLE    === "0" ? "0" : "1";
     d.CFG_TOUCH_ENABLE       = d.CFG_TOUCH_ENABLE       === "0" ? "0" : "1";
     var isHt = d.CTL_PHASE === "high_temp" || d.HT_HOLD === "1";
@@ -1329,14 +1329,14 @@
     setSwitch("ufcsSwitch", ufcsOn);
     setSwitch("voocSwitch", voocOn);
     setSwitch("ppsSwitch", ppsOn);
-    setSwitch("pps55wSwitch", d.CFG_PPS_55W_ENABLE === "1");
-    if ($("pps55wPill")) {
-      var p55El = $("pps55wPill");
+    setSwitch("pps5aSwitch", d.CFG_PPS_5A_ENABLE === "1");
+    if ($("pps5aPill")) {
+      var p55El = $("pps5aPill");
       p55El.className = "node-pill";
       if (koFb0) {
         p55El.classList.add("offline");
         p55El.textContent = "钩子降级 · 已关闭";
-      } else if (d.CFG_PPS_55W_ENABLE !== "1") {
+      } else if (d.CFG_PPS_5A_ENABLE !== "1") {
         p55El.classList.add("offline");
         p55El.textContent = "已关闭 · 33W 档";
       } else if (d.CHARGE_TYPE === "8" && num(d.PPS_CAP_EFF, 0) > 0) {
@@ -1350,7 +1350,7 @@
     $("ufcsSwitch").disabled = false;
     $("voocSwitch").disabled = false;
     $("ppsSwitch").disabled = false;
-    $("pps55wSwitch").disabled = koFb0;
+    $("pps5aSwitch").disabled = koFb0;
     updateProtoRowNodeState("ufcsNodePill", ufcsOn, d.UFCS_DIS_ACTIVE, d.UFCS_DIS_VAL, isHt);
     updateProtoRowNodeState("voocNodePill", voocOn, d.VOOC_DIS_ACTIVE, d.VOOC_DIS_VAL, isHt);
     updateProtoRowNodeState("ppsNodePill",  ppsOn,  d.PPS_DIS_ACTIVE,  d.PPS_DIS_VAL,  isHt);
@@ -3266,20 +3266,20 @@
     onEl("voocSwitch", "click", function () { handleProtoSwitchClick("CFG_VOOC_ENABLE", "voocSwitch"); });
     onEl("ppsSwitch", "click", function () { handleProtoSwitchClick("CFG_PPS_ENABLE", "ppsSwitch"); });
 
-    onEl("pps55wSwitch", "click", function () {
+    onEl("pps5aSwitch", "click", function () {
       enqueueMutation(async function () {
         if (!state.status || state.status.KO_FALLBACK === "1") return;
-        var prevVal = state.status.CFG_PPS_55W_ENABLE === "0" ? "0" : "1";
+        var prevVal = state.status.CFG_PPS_5A_ENABLE === "0" ? "0" : "1";
         var next = prevVal === "1" ? "0" : "1";
-        setSwitch("pps55wSwitch", next === "1");
-        state.status.CFG_PPS_55W_ENABLE = next;
-        await applyConfPairs(["PPS_55W_ENABLE=" + next], {
+        setSwitch("pps5aSwitch", next === "1");
+        state.status.CFG_PPS_5A_ENABLE = next;
+        await applyConfPairs(["PPS_5A_ENABLE=" + next], {
           quiet: true,
           revertOnFail: true,
           keepDirty: true,
           onRollback: function () {
-            if (state.status) state.status.CFG_PPS_55W_ENABLE = prevVal;
-            setSwitch("pps55wSwitch", prevVal === "1");
+            if (state.status) state.status.CFG_PPS_5A_ENABLE = prevVal;
+            setSwitch("pps5aSwitch", prevVal === "1");
           }
         });
       });

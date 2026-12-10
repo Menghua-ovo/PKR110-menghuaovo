@@ -463,7 +463,7 @@ else
     if ! menghua_ace5pro_is_running; then
         clear_all_forces
         apply_protocol_modes
-        echo "[$(log_ts)] pre-wait protocol mode applied (UFCS_ENABLE=$UFCS_ENABLE VOOC_ENABLE=$VOOC_ENABLE PPS_ENABLE=$PPS_ENABLE PPS_55W_ENABLE=$PPS_55W_ENABLE)" >> "$LOG"
+        echo "[$(log_ts)] pre-wait protocol mode applied (UFCS_ENABLE=$UFCS_ENABLE VOOC_ENABLE=$VOOC_ENABLE PPS_ENABLE=$PPS_ENABLE PPS_5A_ENABLE=$PPS_5A_ENABLE)" >> "$LOG"
     fi
 fi
 
@@ -507,7 +507,7 @@ while true; do
         continue
     fi
     if service_sync_lifecycle 1; then
-        echo "[$(log_ts)] pre-start clear forces + protocol mode (UFCS_ENABLE=$UFCS_ENABLE VOOC_ENABLE=$VOOC_ENABLE PPS_ENABLE=$PPS_ENABLE PPS_55W_ENABLE=$PPS_55W_ENABLE)" >> "$LOG"
+        echo "[$(log_ts)] pre-start clear forces + protocol mode (UFCS_ENABLE=$UFCS_ENABLE VOOC_ENABLE=$VOOC_ENABLE PPS_ENABLE=$PPS_ENABLE PPS_5A_ENABLE=$PPS_5A_ENABLE)" >> "$LOG"
     else
         echo "[$(log_ts)] pre-start high-temp hold -> keep stock (forces released)" >> "$LOG"
     fi

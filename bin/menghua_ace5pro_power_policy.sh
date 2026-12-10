@@ -2,10 +2,10 @@
 # =============================================================================
 # menghua_ace5pro_power_policy.sh V1.1.0 — 梦华 Ace 5 Pro 工具箱 / 一加 Ace 5 Pro (PKR110) 多协议用户态恒压控制器
 #   - 接管协议：UFCS(15) / PPS(8) 恒压控流 + 滑动窗口闭环温控；SVOOC(14) 旁路交还原厂。
-#   - 55W PPS：硬前提为配套 DTBO（curr_max_ma=5000、pps_ibat_over_*=6400、
-#     pps_full_normal_*_vbat=4560/4580）。PPS_55W_ENABLE=1 时模块允许 5000mA，
+#   - 5A PPS：硬前提为修改版 dtbo（curr_max_ma=5000、pps_ibat_over_*=6400、
+#     pps_full_normal_*_vbat=4560/4580）。PPS_5A_ENABLE=1 时模块允许 5000mA，
 #     并按原厂温度档叠加限流：<41.0°C 5000mA / 41.0–42.9°C 3000mA / >=43.0°C 2000mA；
-#     PPS_55W_ENABLE=0 时模块把 PPS 硬封顶在 3000mA。
+#     PPS_5A_ENABLE=0 时模块把 PPS 硬封顶在 3000mA。
 #   - 2.8V 关机截止：对 GAUGE_SHUTDOWN_VOLTAGE / GAUGE_TERM_VOLTAGE / TARGET_* 写 force_val=2800mV，
 #     SHUTDOWN_ENABLE=0 或卸载时清 force_active 恢复原厂 3.1V 投票。
 #   - 系统旁路让渡：检测到 ColorOS 旁路充电（/sys/class/oplus_chg/common/plc status=3/4）时，
@@ -17,7 +17,7 @@
 #     受全局 CAP_MAX(默认 13700, 500..13700) 与 PPS 运行期上限（5000/3000/2000）约束。
 #   - 2S 电池阈值均为单芯值（整包功率 = 2 * 单芯）：UFCS 目标 SETPOINT(4560mV)，
 #     PPS 目标 PPS_SETPOINT(4550mV；关闭阶梯钩子时 <=4490mV)，FAILSAFE=4575mV。
-#   - 无可用 menghua_ace5pro_power_policy.ko 时自动降级：关闭全部内核钩子与 55W，PPS<=4480/3000，UFCS<=4500，温控<=43.0℃。
+#   - 无可用 menghua_ace5pro_power_policy.ko 时自动降级：关闭全部内核钩子与 5A 策略，PPS<=4480/3000，UFCS<=4500，温控<=43.0℃。
 #   - 温控模型：外环滑动窗口预测温度控制电流上限（默认目标 THERMAL_TARGET=500=50.0℃）；
 #     >=ENGAGE_MAX_TEMP(500=50.0℃) 释放全部节点并置 $HT_HOLD_FILE 交还原厂，降至 <=48.0℃ 恢复。
 #   - 内核钩子：仅 ENGAGE 接管期、非高温、非 failsafe 且协议 8/15 时按配置置 1，其余态一律清 0。
@@ -127,7 +127,7 @@ last_chgtype=0
 ufcs_last=""
 vooc_last=""
 pps_last=""
-pps55w_last=""
+pps5a_last=""
 shutdown_en_last=""
 shutdown_v_last=""
 fv_last=""
@@ -478,8 +478,8 @@ apply_bright_fcc() {
 
 update_cap() {
     local pps_base=$PPS_CAP_MAX
-    # 55W 开关关闭时，模块把 PPS 请求硬封顶在 3000mA（DTBO 能力不改变）
-    [ "$PPS_55W_ENABLE" = "1" ] || pps_base=3000
+    # 5A 开关关闭时，模块把 PPS 请求硬封顶在 3000mA（dtbo 能力不改变）
+    [ "$PPS_5A_ENABLE" = "1" ] || pps_base=3000
     [ "$pps_base" -gt 5000 ] && pps_base=5000
     [ "$pps_base" -lt 500 ] && pps_base=500
     if [ "$g_chgtype" = "8" ]; then
@@ -500,7 +500,7 @@ update_cap() {
     [ "$cap_current" -ne "${cap_logged:-0}" ] && _cap_log=1
     [ "$g_chgtype" = "8" ] && [ "$pps_base" -ne "${pps_cap_logged:-0}" ] && _cap_log=1
     if [ "$_cap_log" = "1" ]; then
-        log "CAP proto=$g_chgtype power=$_proto_pow mW -> $cap_current mA (cap_max=$CAP_MAX pps_cap=$pps_base pps_55w=$PPS_55W_ENABLE temp=$g_temp)"
+        log "CAP proto=$g_chgtype power=$_proto_pow mW -> $cap_current mA (cap_max=$CAP_MAX pps_cap=$pps_base pps_5a=$PPS_5A_ENABLE temp=$g_temp)"
         cap_logged=$cap_current
         [ "$g_chgtype" = "8" ] && pps_cap_logged=$pps_base
     fi
@@ -1469,7 +1469,7 @@ load_conf() {
     if apply_no_hook_fallback; then
         ko_hooks_degraded=1
         if [ "$ko_fb_logged" = "0" ]; then
-            log "KO_FALLBACK ace5pro: no usable menghua_ace5pro_power_policy.ko -> userspace-only (hooks off pps_55w=0 thermal=$THERMAL_TARGET setpoint=$SETPOINT pps_sp=$PPS_SETPOINT fv=$FV_TARGET failsafe=$FAILSAFE)"
+            log "KO_FALLBACK ace5pro: no usable menghua_ace5pro_power_policy.ko -> userspace-only (hooks off pps_5a=0 thermal=$THERMAL_TARGET setpoint=$SETPOINT pps_sp=$PPS_SETPOINT fv=$FV_TARGET failsafe=$FAILSAFE)"
             ko_fb_logged=1
         fi
     else
@@ -1485,7 +1485,7 @@ pps_last=$PPS_ENABLE
 shutdown_en_last=$SHUTDOWN_ENABLE
 shutdown_v_last=${GAUGE_SHUTDOWN_VOLTAGE:-2800}
 shutdown_t_last=${GAUGE_TERM_VOLTAGE:-2800}
-pps55w_last=$PPS_55W_ENABLE
+pps5a_last=$PPS_5A_ENABLE
 fv_last=$FV_TARGET
 gauge_last=$GAUGE_RATE
 if ! check_nodes; then
@@ -1494,7 +1494,7 @@ if ! check_nodes; then
 fi
 _ko_armed=0; menghua_ace5pro_armed && _ko_armed=1
 _ko_ok=0; ko_hooks_usable && _ko_ok=1
-log "menghua_ace5pro V1.1.0 start DRY_RUN=$DRY_RUN ko_armed=$_ko_armed ko_hooks=$_ko_ok thermal_tgt=$THERMAL_TARGET floor=$DERATE_FLOOR_MA setpoint=$SETPOINT pps_sp=$PPS_SETPOINT fv=$FV_TARGET red=$HARD_RED failsafe=$FAILSAFE hold=$FAILSAFE_HOLD_TICKS max_temp=$ENGAGE_MAX_TEMP resume_temp=$ENGAGE_RESUME_TEMP cv_soc=$SOC_CV_ONLY cv_vbat=$VBAT_CV_ONLY ufcs=$UFCS_ENABLE vooc=$VOOC_ENABLE pps=$PPS_ENABLE pps_55w=$PPS_55W_ENABLE pps_cap=$PPS_CAP_MAX shutdown=$SHUTDOWN_ENABLE/$SHUTDOWN_VOLTAGE ladder=$LADDER_HOOK_ENABLE/+${LADDER_MV_MARGIN}mv full_hook=$FULL_HOOK_ENABLE cap_max=$CAP_MAX div=$VOTABLE_DIV"
+log "menghua_ace5pro V1.1.0 start DRY_RUN=$DRY_RUN ko_armed=$_ko_armed ko_hooks=$_ko_ok thermal_tgt=$THERMAL_TARGET floor=$DERATE_FLOOR_MA setpoint=$SETPOINT pps_sp=$PPS_SETPOINT fv=$FV_TARGET red=$HARD_RED failsafe=$FAILSAFE hold=$FAILSAFE_HOLD_TICKS max_temp=$ENGAGE_MAX_TEMP resume_temp=$ENGAGE_RESUME_TEMP cv_soc=$SOC_CV_ONLY cv_vbat=$VBAT_CV_ONLY ufcs=$UFCS_ENABLE vooc=$VOOC_ENABLE pps=$PPS_ENABLE pps_5a=$PPS_5A_ENABLE pps_cap=$PPS_CAP_MAX shutdown=$SHUTDOWN_ENABLE/$SHUTDOWN_VOLTAGE ladder=$LADDER_HOOK_ENABLE/+${LADDER_MV_MARGIN}mv full_hook=$FULL_HOOK_ENABLE cap_max=$CAP_MAX div=$VOTABLE_DIV"
 echo "epoch,soc,vbat_mv,ibat_ma,temp01,vbus_mv,chgtype,target_ma,note" > "$LOGCSV"
 csv "$(date +%s.%N),init,,,,,,,,start"
 _init_temp=""
@@ -1561,11 +1561,11 @@ while true; do
             log "PROTO_SWITCHES changed ufcs=$UFCS_ENABLE vooc=$VOOC_ENABLE pps=$PPS_ENABLE during high_temp_hold (deferred)"
         fi
     fi
-    if [ "$PPS_55W_ENABLE" != "$pps55w_last" ]; then
-        pps55w_last=$PPS_55W_ENABLE
+    if [ "$PPS_5A_ENABLE" != "$pps5a_last" ]; then
+        pps5a_last=$PPS_5A_ENABLE
         pps_cap_cur=0
         pps_cap_logged=0
-        log "PPS_55W_ENABLE=$PPS_55W_ENABLE hot-applied (runtime PPS cap $([ "$PPS_55W_ENABLE" = "1" ] && echo 5000 || echo 3000)mA, stock temp tiers still enforced)"
+        log "PPS_5A_ENABLE=$PPS_5A_ENABLE hot-applied (runtime PPS cap $([ "$PPS_5A_ENABLE" = "1" ] && echo 5000 || echo 3000)mA, stock temp tiers still enforced)"
     fi
     if [ "$SHUTDOWN_ENABLE" != "$shutdown_en_last" ] || [ "${GAUGE_SHUTDOWN_VOLTAGE:-2800}" != "$shutdown_v_last" ] || [ "${GAUGE_TERM_VOLTAGE:-2800}" != "$shutdown_t_last" ]; then
         shutdown_en_last=$SHUTDOWN_ENABLE

@@ -16,13 +16,13 @@ case "$_model$_device" in
     *) ui_print "- 警告: 未识别到 PKR110，默认电压/电流按 Ace 5 Pro 设定，请确认机型后再使用" ;;
 esac
 ui_print "- 内置组件: power_policy / charge_monitor / touch_policy / webui_config"
-ui_print "- power_policy: UFCS/PPS 恒压、55W PPS、2.8V 关机、智能温控与协议控制"
+ui_print "- power_policy: UFCS/PPS 恒压、5A PPS、解容、亮屏快充、智能温控与协议控制"
 ui_print "- charge_monitor: 充电曲线 CSV 记录、会话历史与 WebUI 图表"
 ui_print "- touch_policy: 触控 XML 覆盖 + 120/240/360Hz 或 60–1000Hz 自定义采样率"
 ui_print "- media_volume: 媒体音量 15/30/50 或 5–100 自定义总档位（重启生效）"
 ui_print "- zram: 开机按配置重建 zram0，容量 10–24G 预设/自定义，算法自动检测内核支持"
 ui_print "- webui_config: KernelSU/Magisk WebUI 配置、状态与监控"
-ui_print "- 55W PPS 的硬前提是已刷入本机配套 DTBO；未刷 DTBO 时 5A 请求会被原厂过流/满充判据打断"
+ui_print "- 5A PPS 的硬前提是已刷入修改版 dtbo；未刷时 5A 请求会被原厂过流/满充判据打断"
 ui_print "- 内置 menghua_ace5pro_power_policy.ko 已在一加 Ace 5 Pro 6.6.118 系列内核实测可加载；启动时自动用 puc_stat 校验钩子，不可用时降级用户态控充"
 
 _modpath_norm=${MODPATH%/}

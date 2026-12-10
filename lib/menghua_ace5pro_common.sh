@@ -263,10 +263,10 @@ apply_no_hook_fallback() {
     ko_hooks_usable && return 1
     FULL_HOOK_ENABLE=0
     LADDER_HOOK_ENABLE=0
-    PPS_55W_ENABLE=0
+    PPS_5A_ENABLE=0
     [ "$PPS_SETPOINT" -gt 4490 ] && PPS_SETPOINT=4480
     [ "$SETPOINT" -gt 4500 ] && SETPOINT=4500
-    # 无 ko 时关闭 55W 策略并回到 3A，避免在缺少满充/WARM 钩子时长时间高功率
+    # 无 ko 时关闭 5A 策略并回到 3A，避免在缺少满充/WARM 钩子时长时间高功率
     [ "$PPS_CAP_MAX" -gt 3000 ] && PPS_CAP_MAX=3000
     if [ "$FV_TARGET" -gt 4500 ] || [ "$FV_TARGET" -lt "$SETPOINT" ]; then
         FV_TARGET=$SETPOINT
@@ -662,7 +662,7 @@ cap_from_power() {
 #   电池温度 >=43.0°C -> 2000mA；>=41.0°C -> 3000mA；<40.0°C -> 恢复 base。
 #   回差：2000mA 需降到 <42.0°C 才回 3000mA；3000mA 需降到 <40.0°C 才回 base。
 # Usage: pps_cap_limit <batt_temp01|""> <base_cap_ma> [current_limit_ma]
-# Sets $_pps_cap_limit. base 已包含 55W 开关策略（关闭时由调用方传入 3000）。
+# Sets $_pps_cap_limit. base 已包含 5A 开关策略（关闭时由调用方传入 3000）。
 pps_cap_limit() {
     local t=$1 base=$2 cur=${3:-0} lim
     is_num "$base" || base=5000
@@ -785,7 +785,7 @@ conf_set_defaults() {
     UFCS_ENABLE=1
     VOOC_ENABLE=1
     PPS_ENABLE=1
-    PPS_55W_ENABLE=1
+    PPS_5A_ENABLE=1
     CAP_MAX=13700
     PPS_CAP_MAX=5000
     # 亮屏快充：接管 WIRED_FCC（电池侧总闸），突破原厂亮屏 1500~2000mA 的限制。
@@ -847,10 +847,13 @@ conf_set_defaults() {
 # On error sets _conf_err_code & _conf_err_detail.
 conf_set_var() {
     local k=$1 v=$2
+    # 旧键迁移（V2.1.1 起 PPS_55W_ENABLE 更名为 PPS_5A_ENABLE）：
+    # 旧 conf 无需改动，读入时直接映射到新名。
+    [ "$k" = "PPS_55W_ENABLE" ] && k=PPS_5A_ENABLE
     _conf_err_code=""
     _conf_err_detail=""
     case "$k" in
-        UFCS_ENABLE|VOOC_ENABLE|PPS_ENABLE|PPS_55W_ENABLE|FULL_HOOK_ENABLE|LADDER_HOOK_ENABLE|SHUTDOWN_ENABLE|TOUCH_ENABLE|TOUCH_AUTO_SWITCH|BRIGHT_SCREEN_CAP_ENABLE|ZRAM_ENABLE|LOW_BATT_HOLD_ENABLE)
+        UFCS_ENABLE|VOOC_ENABLE|PPS_ENABLE|PPS_5A_ENABLE|FULL_HOOK_ENABLE|LADDER_HOOK_ENABLE|SHUTDOWN_ENABLE|TOUCH_ENABLE|TOUCH_AUTO_SWITCH|BRIGHT_SCREEN_CAP_ENABLE|ZRAM_ENABLE|LOW_BATT_HOLD_ENABLE)
             case "$v" in
                 0) eval "$k=0"; return 0 ;;
                 1) eval "$k=1"; return 0 ;;
@@ -910,7 +913,7 @@ conf_parse_file() {
     if [ "$BRIGHT_SCREEN_CAP_MAX" -lt 500 ] || [ "$BRIGHT_SCREEN_CAP_MAX" -gt 13700 ]; then
         BRIGHT_SCREEN_CAP_MAX=4500
     fi
-    case "$PPS_55W_ENABLE" in 0|1) ;; *) PPS_55W_ENABLE=1 ;; esac
+    case "$PPS_5A_ENABLE" in 0|1) ;; *) PPS_5A_ENABLE=1 ;; esac
     if [ "$SOC_CV_ONLY" -gt 100 ]; then SOC_CV_ONLY=85; fi
     if [ "$VBAT_CV_ONLY" -lt 4000 ] || [ "$VBAT_CV_ONLY" -gt 4600 ]; then VBAT_CV_ONLY=4560; fi
 
@@ -1021,9 +1024,9 @@ conf_validate_vars() {
         0|1) ;;
         *) _conf_err_code=invalid_value; _conf_err_detail=PPS_ENABLE; return 1 ;;
     esac
-    case "$PPS_55W_ENABLE" in
+    case "$PPS_5A_ENABLE" in
         0|1) ;;
-        *) _conf_err_code=invalid_value; _conf_err_detail=PPS_55W_ENABLE; return 1 ;;
+        *) _conf_err_code=invalid_value; _conf_err_detail=PPS_5A_ENABLE; return 1 ;;
     esac
     if [ "$UFCS_ENABLE" = "0" ] && [ "$VOOC_ENABLE" = "0" ] && [ "$PPS_ENABLE" = "0" ]; then
         _conf_err_code=all_protocols_disabled
@@ -1331,12 +1334,12 @@ conf_write_default() {
 # 修改后通常 1~2s 热重载生效；协议开关变更需物理拔插充电器。
 # 模块只接管 UFCS(15) 与 PPS(8)；SVOOC(14) 激活时交还原厂。
 
-# ---- 55W PPS（硬前提：已刷入配套 55W DTBO）----
+# ---- 5A PPS（硬前提：已刷入修改版 dtbo）----
 # 1 = 允许模块在 PPS 下请求 5000mA（约 55W），并按原厂温度档自动降流：
 #     电池温度 <41.0°C：5000mA；41.0–42.9°C：3000mA；>=43.0°C：2000mA。
-# 0 = 模块把 PPS 电流硬封顶在 3000mA（约 33W），但 DTBO 本身仍保留 55W 能力。
-# 注意：DTBO 是 55W 的硬前提；本开关只控制模块策略与电流上限，不能替代 DTBO。
-PPS_55W_ENABLE=1
+# 0 = 模块把 PPS 电流硬封顶在 3000mA（3A，约 33W，即原机水平）。
+# 注意：修改版 dtbo 是 5A 的硬前提；本开关只控制模块策略与电流上限，不能替代 dtbo。
+PPS_5A_ENABLE=1
 PPS_CAP_MAX=5000
 
 # ---- 性能档 4560mV 包络 ----
@@ -1397,7 +1400,7 @@ THERMAL_TARGET=500
 # ENGAGE_RESUME_TEMP=480       # <=48.0°C 恢复接管
 
 # ---- 协议电流上限 ----
-# CAP_MAX 为 UFCS/全局上限；PPS 另受 PPS_CAP_MAX 与 55W 开关约束。
+# CAP_MAX 为 UFCS/全局上限；PPS 另受 PPS_CAP_MAX 与 5A 开关约束。
 CAP_MAX=13700
 
 # ---- 内核钩子（内置 menghua_ace5pro_power_policy.ko，内部模块名仍为 cvchg）----

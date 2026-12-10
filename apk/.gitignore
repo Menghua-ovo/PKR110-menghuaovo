@@ -1,0 +1,8 @@
+# 构建产物（不入库）
+build/
+*.apk
+*.apk.idsig
+
+# 签名密钥（含私钥，切勿提交）
+*.jks
+*.keystore
