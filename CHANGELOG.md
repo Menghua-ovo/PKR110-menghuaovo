@@ -101,7 +101,7 @@ MHT 品牌与触控整合版。
 `PKR110-menghuaovo` 首个发布版。
 
 - 显示名、WebUI、README、安装提示统一为 `PKR110-menghuaovo`，模块 ID / 路径为 `pkr110_menghuaovo`
-- 实机验证 5A PPS：配套 dtbo 将 `curr_max_ma` / `pps_strategy_normal_current` 提至 `5000`、`pps_ibat_over_*` 提至 `6400`、`pps_full_normal_*_vbat` 同步 `4560/4580`
+- 实机验证 5A PPS：模块新增 `PPS_5A_ENABLE` 开关并叠加原厂 41/43°C 温度档
 - 默认包络 `SETPOINT=4560mV`、`PPS_SETPOINT=4550mV`、`FAILSAFE=4575mV`、`THERMAL_TARGET=50.0°C`
 - 2.8V 关机 / 终止电压改为 WebUI 明确开关，固定 `2800mV`
 - 删除壳温注入、Timer Reset 参数、旁路强制 Buck 与无关进阶项
