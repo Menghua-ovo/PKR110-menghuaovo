@@ -16,10 +16,22 @@
   - **旧配置自动迁移**：`conf_set_var()` 读入时把旧键映射到新键，老用户的 `menghua_ace5pro.conf` 无需改动即可继续工作。
   - 仅改名，行为与默认值完全不变（默认 `1`，即放开 5A）。
 
+### 新增：可选 APK 外壳
+
+模块本身保持不变，APK 只是给 WebUI 套一层原生壳，**纯体验优化，不改变任何功能**。
+
+- **解决什么**：原先必须打开 KernelSU/SukiSU 管理器 → 模块列表 → 点「打开」才能进 WebUI，每次操作绕三层。现在桌面直接点图标进入，可加桌面快捷方式、可后台常驻。
+- **怎么工作**：APK 启动时检查 root，把模块的 `webroot/` 复制到应用私有目录，用系统 WebView 加载；同时注入 `window.ksu` 的等价实现（`su` 驱动），**WebUI 源码一行未改**。所有实际执行仍由模块的 `bin/menhua_ace5pro_webui.sh` 完成，APK 不参与任何控制逻辑。
+- **前置条件**：需先在 SukiSU/KernelSU 中给「梦华工具箱」授予 root。SukiSU 的 root 隐藏会让未授权应用完全看不到 `su`，这是正常行为。
+- **技术实现**：复用单个 `su` 进程（非每条命令 fork），哨兵字符串分隔输出与退出码，看门狗线程负责超时强杀；系统栏 insets 注入、返回键接管（优先关弹层）、外链跳浏览器。无 Gradle 构建，`aapt2 + javac + d8 + zipalign + apksigner` 直出，体积 173 KB。
+- **实机验证**（一加 Ace 5 Pro / ColorOS 17）：状态页实时功率、SOC、温区、触控 240Hz、ZRAM、后台服务 PID 全部正常刷新；配置页、诊断页、设置页导航正常。
+- **踩到并修掉的三个坑**：① 应用进程 PATH 看不到 `/system/bin/su` → 改为依次尝试 6 个绝对路径；② root 复制的文件属主是 `root:root`、权限 700，应用自己读不到 → 复制后 `chown` 回应用 uid；③ 资源缺失时只报 `ERR_HTTP_RESPONSE_CODE_FAILURE` → 改为返回中文提示页并加「重试」按钮。
+
 ### 文档
 
 - 全项目统一表述：功能名用「5A PPS」，「约 55W」仅作为功率换算保留。
 - `customize.sh` 安装提示、`dtbo/README.md`、`conf` 注释同步更新。
+- 新增 `apk/` 源码目录与跨平台构建脚本，release 同时附带模块 ZIP 与 APK。
 
 ---
 
