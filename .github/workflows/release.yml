@@ -38,6 +38,8 @@ jobs:
           fi
           echo "Tag 与 module.prop 一致: $TAG"
 
+      # ==================== 模块 ZIP ====================
+
       - name: Build module ZIP
         id: build
         run: |
@@ -77,7 +79,7 @@ jobs:
                       continue
                   full = os.path.join(root, n)
                   rel = os.path.relpath(full, BASE).replace('\\', '/')
-                  if rel.startswith('.github/') or rel.startswith('docs/') or rel.startswith('assets/'):
+                  if rel.startswith('.github/') or rel.startswith('docs/') or rel.startswith('assets/') or rel.startswith('apk/'):
                       continue
                   files.append((full, rel))
 
@@ -101,12 +103,53 @@ jobs:
               f.write('size_kb=%d\n' % (size // 1024))
           PY
 
-      - name: Upload artifact
+      # ==================== APK ====================
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install build-tools and platform
+        run: |
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager "build-tools;34.0.0" "platforms;android-34"
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          ls "$ANDROID_HOME/build-tools"
+
+      - name: Install Python deps
+        run: python3 -m pip install --quiet Pillow
+
+      - name: Build APK
+        id: apk
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.KS_PASS }}
+          KS_ALIAS: ${{ secrets.KS_ALIAS }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::缺少 secret KEYSTORE_BASE64"
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_B64" | base64 -d > apk/menghua.jks
+          export KS_PATH="$PWD/apk/menghua.jks"
+          python3 apk/build.py
+          ls -la apk/*.apk
+
+      - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: module-zip
-          path: ${{ steps.build.outputs.zip }}
+          name: release-files
+          path: |
+            ${{ steps.build.outputs.zip }}
+            apk/menghua-ace5pro-toolbox-*.apk
           if-no-files-found: error
+
+      # ==================== 发布 ====================
 
       - name: Extract changelog
         if: startsWith(github.ref, 'refs/tags/')
@@ -132,7 +175,9 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: ${{ steps.build.outputs.zip }}
+          files: |
+            ${{ steps.build.outputs.zip }}
+            apk/menghua-ace5pro-toolbox-*.apk
           name: ${{ steps.ver.outputs.version }}
           generate_release_notes: false
           body_path: release_body.md
